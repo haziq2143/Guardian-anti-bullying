@@ -1,0 +1,285 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { BarChart3, Info } from "lucide-react";
+import { usePreferences } from "@/components/PreferencesProvider";
+import { PageSkeleton } from "@/components/LoadingSkeleton";
+import { AnimatedNumber, PageTransition } from "@/components/MotionPrimitives";
+
+interface InsightsData {
+  disclosure: string;
+  totals: {
+    reportsCount: number;
+    syntheticDemoCount: number;
+    liveSubmittedCount: number;
+    verifiedRespondersCount: number;
+    sosSessionsCount: number;
+  };
+  recurringCategories: {
+    category: string;
+    count: number;
+    sharePercent: number;
+  }[];
+  recurringAreas: { areaCluster: string; count: number }[];
+  timeDistribution: { bucket: string; count: number }[];
+  caseStatusBreakdown: { status: string; count: number }[];
+}
+
+export default function InsightsPage() {
+  const { t } = usePreferences();
+  const [data, setData] = useState<InsightsData | null>(null);
+  const [selectedCat, setSelectedCat] = useState<string>("ALL");
+  const [hoveredBucket, setHoveredBucket] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/insights", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: InsightsData | null) => {
+        if (payload) setData(payload);
+      })
+      .catch(() => {});
+  }, []);
+
+  if (!data) {
+    return <PageSkeleton title={t.common.loading} cards={4} />;
+  }
+
+  const maxAreaCount = Math.max(
+    1,
+    ...data.recurringAreas.map((a) => a.count)
+  );
+  const maxTimeCount = Math.max(
+    1,
+    ...data.timeDistribution.map((tb) => tb.count)
+  );
+
+  return (
+    <PageTransition className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      <div className="g-page-head">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-900">
+              <BarChart3 className="h-3.5 w-3.5" />
+              {t.insights.badge}
+            </div>
+            <h1 className="mt-2 text-2xl font-extrabold text-slate-900">
+              {t.insights.title}
+            </h1>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
+              {t.insights.subtitle}
+            </p>
+          </div>
+
+          <div className="min-w-[200px]">
+            <label
+              htmlFor="cat-filter"
+              className="block text-[11px] font-bold uppercase tracking-wider text-slate-500"
+            >
+              {t.insights.filterCategoryLabel}
+            </label>
+            <select
+              id="cat-filter"
+              value={selectedCat}
+              onChange={(e) => setSelectedCat(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+            >
+              <option value="ALL">{t.insights.allCategories}</option>
+              {data.recurringCategories.map((c) => (
+                <option key={c.category} value={c.category}>
+                  {t.enums.categories[c.category] ?? c.category}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <p>
+            <strong>{t.insights.disclosureTitle}</strong>{" "}
+            {t.insights.disclosureBody} {t.insights.currentlyShowing}{" "}
+            <strong>{data.totals.syntheticDemoCount}</strong>{" "}
+            {t.insights.syntheticWord} {t.insights.andWord}{" "}
+            <strong>{data.totals.liveSubmittedCount}</strong>{" "}
+            {t.insights.liveWord}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold text-slate-500">
+            {t.insights.kpiTotal}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-slate-900">
+            <AnimatedNumber value={data.totals.reportsCount} />
+          </p>
+        </div>
+        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold text-slate-500">
+            {t.insights.kpiSyntheticLive}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-teal-800">
+            <AnimatedNumber value={data.totals.syntheticDemoCount} /> /{" "}
+            <AnimatedNumber value={data.totals.liveSubmittedCount} />
+          </p>
+        </div>
+        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold text-slate-500">
+            {t.insights.kpiResponders}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-slate-900">
+            <AnimatedNumber value={data.totals.verifiedRespondersCount} />
+          </p>
+        </div>
+        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold text-slate-500">
+            {t.insights.kpiSos}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-slate-900">
+            <AnimatedNumber value={data.totals.sosSessionsCount} />
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        {/* Interactive Category Bars */}
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-sm font-bold text-slate-900">
+            {t.insights.chartCategories}
+          </h2>
+          <div className="mt-4 space-y-3.5">
+            {data.recurringCategories.map((c) => {
+              const highlighted =
+                selectedCat === "ALL" || selectedCat === c.category;
+              return (
+                <button
+                  key={c.category}
+                  type="button"
+                  onClick={() =>
+                    setSelectedCat((prev) =>
+                      prev === c.category ? "ALL" : c.category
+                    )
+                  }
+                  className={`block w-full rounded-xl p-2 text-left transition ${
+                    highlighted ? "opacity-100" : "opacity-40"
+                  } hover:bg-slate-50`}
+                >
+                  <div className="flex justify-between text-xs font-semibold text-slate-700">
+                    <span>{t.enums.categories[c.category] ?? c.category}</span>
+                    <span>
+                      {c.count} ({c.sharePercent}%)
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100">
+                    <motion.div
+                      initial={{ width: "0%" }}
+                      animate={{ width: `${Math.max(c.sharePercent, 6)}%` }}
+                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                      className="h-full rounded-full bg-teal-700"
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Time Buckets & Area Clusters with hover feedback */}
+        <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">
+              {t.insights.chartTime}
+            </h2>
+            <div className="mt-3 space-y-2">
+              {data.timeDistribution.map((tb) => {
+                const widthPct = Math.round((tb.count / maxTimeCount) * 100);
+                const isHover = hoveredBucket === tb.bucket;
+                return (
+                  <div
+                    key={tb.bucket}
+                    onMouseEnter={() => setHoveredBucket(tb.bucket)}
+                    onMouseLeave={() => setHoveredBucket(null)}
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs transition ${
+                      isHover
+                        ? "border-teal-300 bg-teal-50/70"
+                        : "border-transparent bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-slate-700">
+                        {t.enums.timeBuckets[tb.bucket] ?? tb.bucket}
+                      </span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {tb.count} {t.insights.reportsUnit}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                      <motion.div
+                        initial={{ width: "0%" }}
+                        animate={{ width: `${Math.max(widthPct, 4)}%` }}
+                        transition={{ duration: 0.4 }}
+                        className="h-full rounded-full bg-slate-700"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              {t.insights.chartAreas}
+            </h3>
+            <div className="mt-2.5 space-y-2">
+              {data.recurringAreas.map((a) => (
+                <div key={a.areaCluster} className="space-y-1 text-xs">
+                  <div className="flex justify-between text-slate-700">
+                    <span>
+                      {t.enums.areaClusters[a.areaCluster] ?? a.areaCluster}
+                    </span>
+                    <span className="font-mono font-bold">{a.count}</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                    <motion.div
+                      initial={{ width: "0%" }}
+                      animate={{
+                        width: `${Math.round((a.count / maxAreaCount) * 100)}%`,
+                      }}
+                      transition={{ duration: 0.4 }}
+                      className="h-full rounded-full bg-amber-600"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Case Review Status Summary */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-sm font-bold text-slate-900">
+          {t.insights.chartCaseStatus}
+        </h2>
+        <div className="mt-3 flex flex-wrap gap-2.5">
+          {data.caseStatusBreakdown.map((cs) => (
+            <div
+              key={cs.status}
+              className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs"
+            >
+              <span className="font-semibold text-slate-700">
+                {t.enums.caseStatus[cs.status] ?? cs.status}
+              </span>{" "}
+              <span className="ml-1.5 rounded-full bg-white px-2 py-0.5 font-mono font-bold text-teal-900 ring-1 ring-slate-200">
+                {cs.count}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </PageTransition>
+  );
+}

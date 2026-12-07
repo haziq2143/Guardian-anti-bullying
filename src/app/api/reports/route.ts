@@ -1,0 +1,289 @@
+import crypto from "crypto";
+import fs from "fs/promises";
+import path from "path";
+import { NextResponse } from "next/server";
+import { canManageCases, getSessionUserFromRequest } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { createReportSchema } from "@/lib/validation";
+import { ALLOWED_EVIDENCE_MIME, MAX_EVIDENCE_BYTES } from "@/lib/constants";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { logAudit } from "@/lib/audit";
+
+const EVIDENCE_DIR = path.resolve(process.cwd(), "storage", "evidence");
+
+function verifyMagicBytes(mime: string, buf: Buffer): boolean {
+  if (buf.length < 4) return false;
+  if (mime === "application/pdf") {
+    return buf.subarray(0, 4).toString("ascii") === "%PDF";
+  }
+  if (mime === "image/png") {
+    return (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47
+    );
+  }
+  if (mime === "image/jpeg") {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === "image/webp") {
+    return (
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buf.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  return false;
+}
+
+function extensionForMime(mime: string): string {
+  switch (mime) {
+    case "application/pdf":
+      return "pdf";
+    case "image/png":
+      return "png";
+    case "image/jpeg":
+      return "jpg";
+    case "image/webp":
+      return "webp";
+    default:
+      return "bin";
+  }
+}
+
+export async function GET(req: Request) {
+  const user = await getSessionUserFromRequest(req);
+  if (!user) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+
+  // Strictly scoped to the authenticated user's own submitted reports.
+  const reports = await prisma.incidentReport.findMany({
+    where: { reporterId: user.id },
+    orderBy: { createdAt: "desc" },
+    include: {
+      assignedHandler: { select: { id: true, name: true } },
+      notes: {
+        where: { noteType: { not: "INTERNAL_NOTE" } },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          noteType: true,
+          content: true,
+          createdAt: true,
+        },
+      },
+    },
+  });
+
+  const safeReports = reports.map((r) => ({
+    id: r.id,
+    trackingCode: r.trackingCode,
+    confidentialityMode: r.confidentialityMode,
+    category: r.category,
+    classificationType: r.classificationType,
+    description: r.description,
+    approxTime: r.approxTime,
+    approxLocation: r.approxLocation,
+    areaCluster: r.areaCluster,
+    isOngoing: r.isOngoing,
+    needsImmediateHelp: r.needsImmediateHelp,
+    evidenceNote: r.evidenceNote,
+    hasEvidenceFile: Boolean(r.evidenceStoredName),
+    evidenceFilename: r.evidenceFilename,
+    evidenceMimeType: r.evidenceMimeType,
+    evidenceSizeBytes: r.evidenceSizeBytes,
+    caseStatus: r.caseStatus,
+    assignedHandler: r.assignedHandler,
+    notes: r.notes,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  }));
+
+  return NextResponse.json({ reports: safeReports });
+}
+
+export async function POST(req: Request) {
+  const user = await getSessionUserFromRequest(req);
+  if (!user) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+
+  try {
+    const rl = await checkRateLimit(`report:create:${user.id}`, 10, 10 * 60_000);
+    if (!rl.allowed) {
+      await logAudit({
+        actorId: user.id,
+        action: "REPORT_CREATE_RATE_LIMITED",
+        resourceType: "IncidentReport",
+        resourceId: user.id,
+        outcome: "RATE_LIMITED",
+      });
+      return NextResponse.json(
+        { error: `Too many report submissions. Please wait ${rl.retryAfterSeconds}s.` },
+        { status: 429 }
+      );
+    }
+
+    const contentType = req.headers.get("content-type") ?? "";
+    let rawPayload: Record<string, unknown> = {};
+    let uploadedFile: File | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      const payloadStr = form.get("payload");
+      if (typeof payloadStr === "string") {
+        rawPayload = JSON.parse(payloadStr) as Record<string, unknown>;
+      } else {
+        rawPayload = {
+          category: form.get("category"),
+          classificationType: form.get("classificationType") ?? "UNCLASSIFIED",
+          description: form.get("description"),
+          approxTime: form.get("approxTime"),
+          approxLocation: form.get("approxLocation"),
+          areaCluster: form.get("areaCluster") ?? "General Community Area",
+          isOngoing: form.get("isOngoing") === "true",
+          needsImmediateHelp: form.get("needsImmediateHelp") === "true",
+          confidentialityMode:
+            form.get("confidentialityMode") ?? "CONFIDENTIAL_IDENTIFIED",
+          evidenceNote: form.get("evidenceNote") ?? "",
+          acknowledgedPrivacyDisclosure:
+            form.get("acknowledgedPrivacyDisclosure") === "true",
+        };
+      }
+      const fileEntry = form.get("evidence");
+      if (fileEntry && fileEntry instanceof File && fileEntry.size > 0) {
+        uploadedFile = fileEntry;
+      }
+    } else {
+      rawPayload = (await req.json()) as Record<string, unknown>;
+    }
+
+    const parsed = createReportSchema.safeParse(rawPayload);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.errors[0]?.message ?? "Invalid incident report data." },
+        { status: 400 }
+      );
+    }
+
+    let evidenceFilename: string | null = null;
+    let evidenceStoredName: string | null = null;
+    let evidenceMimeType: string | null = null;
+    let evidenceSizeBytes: number | null = null;
+
+    if (uploadedFile) {
+      if (!ALLOWED_EVIDENCE_MIME.has(uploadedFile.type)) {
+        return NextResponse.json(
+          {
+            error:
+              "Unsupported evidence file type. Allowed formats: PNG, JPEG, WEBP, or PDF.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (uploadedFile.size > MAX_EVIDENCE_BYTES) {
+        return NextResponse.json(
+          { error: "Evidence file exceeds the 2 MB maximum upload limit." },
+          { status: 400 }
+        );
+      }
+
+      const fileBuffer = Buffer.from(await uploadedFile.arrayBuffer());
+      if (!verifyMagicBytes(uploadedFile.type, fileBuffer)) {
+        return NextResponse.json(
+          {
+            error:
+              "Uploaded file content does not match its declared PNG/JPEG/WEBP/PDF format.",
+          },
+          { status: 400 }
+        );
+      }
+
+      await fs.mkdir(EVIDENCE_DIR, { recursive: true });
+      const ext = extensionForMime(uploadedFile.type);
+      const safeStoredName = `${crypto.randomUUID()}.${ext}`;
+      const destination = path.resolve(EVIDENCE_DIR, safeStoredName);
+      await fs.writeFile(destination, fileBuffer);
+
+      evidenceFilename = path.basename(uploadedFile.name).slice(0, 120);
+      evidenceStoredName = safeStoredName;
+      evidenceMimeType = uploadedFile.type;
+      evidenceSizeBytes = uploadedFile.size;
+    }
+
+    const trackingCode = `GRD-${new Date().getFullYear()}-${crypto
+      .randomBytes(3)
+      .toString("hex")
+      .toUpperCase()}`;
+
+    const created = await prisma.incidentReport.create({
+      data: {
+        trackingCode,
+        reporterId: user.id,
+        confidentialityMode: parsed.data.confidentialityMode,
+        category: parsed.data.category,
+        classificationType: parsed.data.classificationType,
+        description: parsed.data.description,
+        approxTime: parsed.data.approxTime,
+        approxLocation: parsed.data.approxLocation,
+        areaCluster: parsed.data.areaCluster,
+        isOngoing: parsed.data.isOngoing,
+        needsImmediateHelp: parsed.data.needsImmediateHelp,
+        evidenceNote: parsed.data.evidenceNote ?? "",
+        evidenceFilename,
+        evidenceStoredName,
+        evidenceMimeType,
+        evidenceSizeBytes,
+        caseStatus: "SUBMITTED",
+        institutionScope: user.institutionScope,
+        isSyntheticDemo: false,
+      },
+    });
+
+    await prisma.caseNote.create({
+      data: {
+        reportId: created.id,
+        authorId: user.id,
+        noteType: "STATUS_CHANGE",
+        content: `Report submitted (${parsed.data.confidentialityMode === "CONFIDENTIAL_MINIMAL" ? "Confidential minimal identity view" : "Confidential identified"}).`,
+      },
+    });
+
+    await logAudit({
+      actorId: user.id,
+      action: "REPORT_CREATED",
+      resourceType: "IncidentReport",
+      resourceId: created.id,
+      outcome: "SUCCESS",
+      metadata: {
+        trackingCode: created.trackingCode,
+        category: created.category,
+        hasEvidenceFile: Boolean(created.evidenceStoredName),
+        canManageCasesCaller: canManageCases(user.role),
+      },
+    });
+
+    return NextResponse.json(
+      {
+        report: {
+          id: created.id,
+          trackingCode: created.trackingCode,
+          caseStatus: created.caseStatus,
+          category: created.category,
+          confidentialityMode: created.confidentialityMode,
+          hasEvidenceFile: Boolean(created.evidenceStoredName),
+          createdAt: created.createdAt,
+        },
+      },
+      { status: 201 }
+    );
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to submit incident report." },
+      { status: 500 }
+    );
+  }
+}

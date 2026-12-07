@@ -1,0 +1,253 @@
+@import "tailwindcss";
+
+/*
+ * GUARDIAN visual system
+ * ----------------------
+ * Direction: a civic safety field manual, not a generic SaaS dashboard.
+ * Warm paper, deep evergreen, signal red, editorial serif display type,
+ * hard rules and restrained radii. Every surface should feel deliberate,
+ * legible under stress, and honest about what it is.
+ */
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia,
+    "Times New Roman", serif;
+  --font-mono: "SFMono-Regular", "Cascadia Code", "Roboto Mono", Consolas,
+    "Liberation Mono", monospace;
+
+  /* Warm neutral scale replaces the default cool slate. */
+  --color-slate-50: #f7f4ec;
+  --color-slate-100: #eee9dd;
+  --color-slate-200: #ddd5c5;
+  --color-slate-300: #c8bda9;
+  --color-slate-400: #9b8f7a;
+  --color-slate-500: #776d5c;
+  --color-slate-600: #5a5245;
+  --color-slate-700: #433d33;
+  --color-slate-800: #2b2721;
+  --color-slate-900: #1a1814;
+  --color-slate-950: #0d0c0a;
+
+  /* Evergreen primary scale. */
+  --color-teal-50: #eef6f1;
+  --color-teal-100: #d8eadf;
+  --color-teal-200: #b2d6c4;
+  --color-teal-300: #81bba3;
+  --color-teal-400: #4f9a80;
+  --color-teal-500: #2f7d63;
+  --color-teal-600: #20644f;
+  --color-teal-700: #185040;
+  --color-teal-800: #123f34;
+  --color-teal-900: #0d332b;
+  --color-teal-950: #071f1a;
+
+  /* Signal red: reserved for SOS / immediate danger. */
+  --color-red-50: #fdf2ef;
+  --color-red-100: #fbe2dc;
+  --color-red-200: #f6c3b8;
+  --color-red-300: #ee9a88;
+  --color-red-400: #e26a52;
+  --color-red-500: #d0432c;
+  --color-red-600: #b83320;
+  --color-red-700: #98291a;
+  --color-red-800: #7b2418;
+  --color-red-900: #642016;
+  --color-red-950: #370f09;
+
+  /* Amber: help alert / attention, never decorative. */
+  --color-amber-50: #fdf7e8;
+  --color-amber-100: #faedc8;
+  --color-amber-200: #f3d88d;
+  --color-amber-300: #eabe4f;
+  --color-amber-400: #dca32a;
+  --color-amber-500: #bd8118;
+  --color-amber-600: #9c6413;
+  --color-amber-700: #7d4f14;
+  --color-amber-800: #673f15;
+  --color-amber-900: #553314;
+  --color-amber-950: #301c09;
+
+  --color-emerald-50: #eef8f1;
+  --color-emerald-100: #d7efde;
+  --color-emerald-200: #b0dfbd;
+  --color-emerald-300: #7cc78f;
+  --color-emerald-400: #4aab63;
+  --color-emerald-500: #2e8c48;
+  --color-emerald-600: #217038;
+  --color-emerald-700: #1b582e;
+  --color-emerald-800: #174727;
+  --color-emerald-900: #133b22;
+
+  /* Tighter radii: architectural, not candy. */
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.125rem;
+
+  --shadow-sm: 0 1px 2px rgba(13, 12, 10, 0.06);
+  --shadow-md: 0 8px 24px -12px rgba(13, 12, 10, 0.18);
+}
+
+:root {
+  --guardian-paper: #f4f0e6;
+  --guardian-paper-deep: #e9e1d0;
+  --guardian-ink: #1a1814;
+  --guardian-forest: #0b2b22;
+  --guardian-forest-deep: #071d17;
+  --guardian-signal: #c73522;
+  --guardian-amber: #b06e12;
+  --guardian-rule: #d7cebc;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--guardian-paper);
+  background-image:
+    linear-gradient(to right, rgba(26, 24, 20, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(26, 24, 20, 0.028) 1px, transparent 1px);
+  background-size: 48px 48px;
+  color: var(--guardian-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--guardian-forest);
+  color: #f4f0e6;
+}
+
+h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+*:focus-visible {
+  outline: 2px solid #185040;
+  outline-offset: 3px;
+}
+
+/* Utility vocabulary used by the redesigned shell and key screens. */
+.g-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.g-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 0.98;
+}
+
+.g-rule {
+  border-color: rgba(244, 240, 230, 0.18);
+}
+
+.g-paper-rule {
+  border-color: var(--guardian-rule);
+}
+
+/* Shared page masthead: one editorial rule, no floating card. */
+.g-page-head {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--guardian-rule);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.36);
+  box-shadow: none;
+  padding: 1.75rem;
+}
+
+.g-page-head::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--guardian-forest);
+}
+
+.g-page-head h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.65rem, 2.6vw, 2.35rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+
+@media (min-width: 640px) {
+  .g-page-head {
+    padding: 2rem;
+  }
+}
+
+.g-grid-reveal {
+  background-image:
+    linear-gradient(to right, rgba(244, 240, 230, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(244, 240, 230, 0.07) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.g-radar {
+  background:
+    radial-gradient(circle at center, transparent 0 31%, rgba(244, 240, 230, 0.16) 31.2% 31.6%, transparent 31.8%),
+    radial-gradient(circle at center, transparent 0 48%, rgba(244, 240, 230, 0.13) 48.2% 48.6%, transparent 48.8%),
+    radial-gradient(circle at center, transparent 0 65%, rgba(244, 240, 230, 0.1) 65.2% 65.6%, transparent 65.8%),
+    radial-gradient(circle at center, transparent 0 82%, rgba(244, 240, 230, 0.07) 82.2% 82.6%, transparent 82.8%);
+}
+
+.g-scan-line {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(244, 240, 230, 0.22) 48%,
+    rgba(244, 240, 230, 0.22) 52%,
+    transparent 100%
+  );
+}
+
+@keyframes guardian-beacon {
+  0% {
+    box-shadow: 0 0 0 0 rgba(199, 53, 34, 0.34);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(199, 53, 34, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(199, 53, 34, 0);
+  }
+}
+
+.animate-sos-beacon {
+  animation: guardian-beacon 2.2s infinite;
+}
+
+.leaflet-container {
+  z-index: 10;
+  border-radius: 0.625rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-sos-beacon {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
