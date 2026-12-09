@@ -27,7 +27,7 @@ import {
   PageTransition,
 } from "@/components/MotionPrimitives";
 import { TERMINAL_SOS_STATUSES, type SosStatus } from "@/lib/constants";
-import { formatTemplate } from "@/lib/i18n";
+import { formatTemplate } from "@/lib/i18n/utils";
 import {
   playSubtleAlertChime,
   sendBrowserNotification,
@@ -352,11 +352,11 @@ export default function SosPage() {
   return (
     <PageTransition className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       {/* Direct Emergency Strip */}
-      <div className="relative overflow-hidden rounded-none border border-red-300 bg-red-50/80 p-5 sm:p-6">
+      <div className="g-page-head relative overflow-hidden border-red-300 bg-red-50/80 p-5 sm:p-6">
         <div aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-red-600" />
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-red-600 text-white">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white">
               <PhoneCall className="h-5 w-5" />
             </div>
             <div>
@@ -375,7 +375,7 @@ export default function SosPage() {
                 <a
                   key={c.number}
                   href={`tel:${telNumber}`}
-                  className="rounded-sm border border-red-300 bg-white/70 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-red-800 transition hover:bg-white"
+                  className="rounded-lg border border-red-300 bg-white/70 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-red-800 transition hover:bg-white"
                 >
                   {c.label}: <span className="font-mono">{c.number}</span>
                 </a>
@@ -386,24 +386,26 @@ export default function SosPage() {
       </div>
 
       {!user ? (
-        <div className="rounded-none border border-slate-300 bg-white/40 p-8 text-center">
-          <Lock className="mx-auto h-9 w-9 text-teal-700" />
+        <div className="g-card p-8 text-center">
+          <span className="g-icon-chip mx-auto">
+            <Lock className="h-5 w-5" />
+          </span>
           <h2 className="mt-3 font-display text-2xl font-semibold text-slate-950">
             {t.sos.signInTitle}
           </h2>
           <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-slate-600">
             {t.sos.signInDesc}
           </p>
-          <div className="mt-5 flex justify-center gap-3">
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Link
               href="/login"
-              className="rounded-sm bg-[#0b2b22] px-5 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#f4f0e6] hover:bg-[#071d17]"
+              className="rounded-xl bg-teal-800 px-5 py-3 text-xs font-bold uppercase tracking-[0.08em] text-white transition hover:bg-teal-900"
             >
               {t.nav.signIn}
             </Link>
             <Link
               href="/register"
-              className="rounded-sm border border-slate-300 px-5 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-700 hover:bg-white"
+              className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-xs font-bold uppercase tracking-[0.08em] text-slate-700 transition hover:bg-slate-50"
             >
               {t.nav.createAccount}
             </Link>
@@ -451,7 +453,7 @@ export default function SosPage() {
               layout
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className="rounded-3xl border-2 border-red-300 bg-white p-6 shadow-md"
+              className="rounded-2xl border-2 border-red-300 bg-white p-5 shadow-md sm:p-6"
             >
               {/* Animated 4-Stage Progress Bar */}
               <div className="mb-5 space-y-2">
@@ -489,7 +491,7 @@ export default function SosPage() {
                       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
                         activeSession.alertType === "SOS_NOW"
                           ? "animate-sos-beacon bg-red-600 text-white"
-                          : "bg-amber-500 text-white"
+                          : "bg-amber-600 text-white"
                       }`}
                     >
                       <Radio className="h-3.5 w-3.5" />
@@ -505,7 +507,7 @@ export default function SosPage() {
                     </span>
                   </div>
 
-                  <h2 className="text-lg font-extrabold text-slate-900">
+                  <h2 className="font-display text-2xl font-semibold text-slate-900">
                     {t.sos.statusPrefix}{" "}
                     {t.enums.sosStatus[activeSession.status] ??
                       activeSession.status}
@@ -639,13 +641,13 @@ export default function SosPage() {
             </motion.section>
           ) : (
             <section className="grid gap-6 lg:grid-cols-12">
-              <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+              <div className="g-card space-y-4 p-5 sm:p-6 lg:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-teal-800">
+                    <span className="g-eyebrow text-[10px] text-teal-800">
                       {t.sos.step1Label}
                     </span>
-                    <h2 className="text-base font-bold text-slate-900">
+                    <h2 className="font-display text-xl font-semibold text-slate-900">
                       {t.sos.step1Title}
                     </h2>
                   </div>
@@ -817,13 +819,13 @@ export default function SosPage() {
                 </p>
               </div>
 
-              <div className="flex flex-col justify-between space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
+              <div className="g-card flex flex-col justify-between space-y-4 p-5 sm:p-6 lg:col-span-5">
                 <div className="space-y-3">
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <span className="g-eyebrow text-[10px] text-slate-500">
                       {t.sos.step2Label}
                     </span>
-                    <h2 className="text-base font-bold text-slate-900">
+                    <h2 className="font-display text-xl font-semibold text-slate-900">
                       {t.sos.step2Title}
                     </h2>
                   </div>
@@ -853,7 +855,7 @@ export default function SosPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => triggerSos("HELP_ALERT")}
-                    className="w-full rounded-2xl border-2 border-amber-600 bg-amber-500 p-4 text-left text-white shadow-sm transition hover:bg-amber-600 active:scale-[0.99] disabled:opacity-60"
+                    className="w-full rounded-2xl border-2 border-amber-700 bg-amber-600 p-4 text-left text-white shadow-sm transition hover:bg-amber-700 active:scale-[0.99] disabled:opacity-60"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-base font-extrabold">
@@ -878,8 +880,8 @@ export default function SosPage() {
           )}
 
           {/* Session History */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <section className="g-card p-5 sm:p-6">
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-slate-900">
               <Clock className="h-4 w-4 text-teal-700" />
               {t.sos.historyTitle}
             </h2>

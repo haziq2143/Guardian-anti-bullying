@@ -1,9 +1,37 @@
 import { prisma } from "./prisma";
+import { pruneExpiredSecurityRecords } from "./maintenance";
 
 export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
   retryAfterSeconds: number;
+}
+
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+let nextPruneAt = 0;
+let pruneInFlight: Promise<void> | null = null;
+
+/**
+ * Opportunistic upkeep so abandoned rate-limit buckets and expired sessions
+ * do not accumulate forever. Runs at most once per hour per server process.
+ */
+async function maybePruneExpiredRecords(): Promise<void> {
+  if (Date.now() < nextPruneAt) return;
+
+  if (!pruneInFlight) {
+    pruneInFlight = pruneExpiredSecurityRecords()
+      .then(() => {
+        nextPruneAt = Date.now() + PRUNE_INTERVAL_MS;
+      })
+      .catch((err) => {
+        console.error("[SECURITY_PRUNE_FAILURE]", err);
+      })
+      .finally(() => {
+        pruneInFlight = null;
+      });
+  }
+
+  await pruneInFlight;
 }
 
 /**
@@ -15,6 +43,8 @@ export async function checkRateLimit(
   maxRequests: number,
   windowMs: number
 ): Promise<RateLimitResult> {
+  await maybePruneExpiredRecords();
+
   const now = new Date();
   const existing = await prisma.rateLimitBucket.findUnique({ where: { key } });
 

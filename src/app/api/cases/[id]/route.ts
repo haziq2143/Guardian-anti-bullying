@@ -104,7 +104,7 @@ export async function PATCH(
     const parsed = updateCaseSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.errors[0]?.message ?? "Invalid case update payload." },
+        { error: parsed.error.issues[0]?.message ?? "Invalid case update payload." },
         { status: 400 }
       );
     }

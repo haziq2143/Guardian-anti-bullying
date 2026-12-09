@@ -59,8 +59,8 @@ export default function LoginPage() {
 
   return (
     <PageTransition className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <div className="grid overflow-hidden border border-slate-300 bg-white/40 lg:grid-cols-12">
-        <div className="relative overflow-hidden bg-[#0b2b22] p-7 text-[#f4f0e6] sm:p-9 lg:col-span-5">
+      <div className="grid overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-12">
+        <div className="relative overflow-hidden bg-[#B9DCEB] p-7 text-[#426477] sm:p-9 lg:col-span-5">
           <div aria-hidden="true" className="g-grid-reveal absolute inset-0 opacity-60" />
           <div
             aria-hidden="true"
@@ -69,24 +69,24 @@ export default function LoginPage() {
           <div className="relative flex h-full flex-col justify-between gap-10">
             <div>
               <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#426477]/20 bg-white/50">
                   <Shield className="h-4 w-4" />
                 </span>
-                <span className="g-eyebrow text-[9px] text-emerald-100/60">
+                <span className="g-eyebrow text-[9px] text-slate-700">
                   {t.auth.loginHeroBadge}
                 </span>
               </div>
-              <h1 className="g-display mt-6 text-4xl text-[#f4f0e6] sm:text-[2.9rem]">
+              <h1 className="g-display mt-6 text-4xl text-[#344e5b] sm:text-[2.9rem]">
                 {t.auth.loginHeroTitle}
               </h1>
-              <p className="mt-5 max-w-sm text-xs leading-6 text-emerald-50/65">
+              <p className="mt-5 max-w-sm text-sm leading-6 text-slate-700">
                 {t.auth.loginHeroBody}
               </p>
 
-              <ul className="mt-8 space-y-3 border-t border-white/15 pt-5">
+              <ul className="mt-8 space-y-3 border-t border-[#426477]/20 pt-5">
                 {t.auth.loginBullets.map((b, i) => (
-                  <li key={i} className="flex items-start gap-3 text-[11px] leading-relaxed text-emerald-50/75">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-emerald-300/30 text-emerald-200">
+                  <li key={i} className="flex items-start gap-3 text-xs leading-relaxed text-slate-700">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-emerald-700/25 text-emerald-800">
                       <CheckCircle2 className="h-3 w-3" />
                     </span>
                     <span>{b}</span>
@@ -94,7 +94,7 @@ export default function LoginPage() {
                 ))}
               </ul>
             </div>
-            <p className="border-t border-white/15 pt-4 text-[9px] font-semibold uppercase leading-relaxed tracking-[0.1em] text-emerald-100/40">
+            <p className="border-t border-[#426477]/20 pt-4 text-[10px] font-semibold uppercase leading-relaxed tracking-[0.1em] text-slate-600">
               {t.auth.loginEmergencyFoot}
             </p>
           </div>
@@ -116,7 +116,7 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+                className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
               >
                 {error}
               </div>
@@ -136,7 +136,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@guardian.local"
-                className="mt-2 w-full rounded-sm border border-slate-300 bg-transparent px-3.5 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-700 focus:ring-2 focus:ring-teal-100"
+                className="mt-2 w-full rounded-xl border border-slate-300 bg-transparent px-3.5 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-700 focus:ring-2 focus:ring-teal-100"
               />
             </div>
 
@@ -154,14 +154,14 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="mt-2 w-full rounded-sm border border-slate-300 bg-transparent px-3.5 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-700 focus:ring-2 focus:ring-teal-100"
+                className="mt-2 w-full rounded-xl border border-slate-300 bg-transparent px-3.5 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-700 focus:ring-2 focus:ring-teal-100"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="group inline-flex w-full items-center justify-center gap-2 rounded-sm bg-[#0b2b22] px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#f4f0e6] transition hover:bg-[#071d17] active:scale-[0.995] disabled:opacity-60"
+              className="group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#426477] px-4 py-3.5 text-xs font-bold uppercase tracking-[0.08em] text-white transition hover:bg-[#344e5b] active:scale-[0.995] disabled:opacity-60"
             >
               <Lock className="h-4 w-4" />
               {submitting ? t.auth.signingInBtn : t.auth.signInBtn}

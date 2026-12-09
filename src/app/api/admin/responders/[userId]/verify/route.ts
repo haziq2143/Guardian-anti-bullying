@@ -34,7 +34,7 @@ export async function POST(
     const parsed = verifyResponderSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.errors[0]?.message ?? "Invalid verification decision." },
+        { error: parsed.error.issues[0]?.message ?? "Invalid verification decision." },
         { status: 400 }
       );
     }

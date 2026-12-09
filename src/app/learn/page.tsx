@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, CheckCircle2, Info } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Info,
+  Sparkles,
+} from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { PageTransition } from "@/components/MotionPrimitives";
@@ -13,6 +19,14 @@ interface ProgressEntry {
   scenarioId: string;
   selectedChoice: string;
 }
+
+const PATH_TONES = [
+  "border-teal-200 bg-teal-50/60",
+  "border-emerald-200 bg-emerald-50/50",
+  "border-peach-100 bg-peach-50/70",
+  "border-sunshine-100 bg-sunshine-50/70",
+  "border-slate-200 bg-[#fffdf9]",
+];
 
 export default function LearnPage() {
   const { user } = useAuth();
@@ -86,41 +100,44 @@ export default function LearnPage() {
 
   return (
     <PageTransition className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      <div className="g-page-head">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-900">
+      <header className="g-page-head g-page-head--sunshine">
+        <div className="flex flex-wrap items-center justify-between gap-5">
+          <div className="max-w-2xl space-y-2.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-white/70 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-amber-900">
               <BookOpen className="h-3.5 w-3.5" />
               {t.learn.badge}
             </div>
-            <h1 className="text-2xl font-extrabold text-slate-900">
+            <h1 className="font-display text-3xl font-semibold text-slate-900 sm:text-4xl">
               {t.learn.title}
             </h1>
-            <p className="text-xs text-slate-600 sm:text-sm">
+            <p className="max-w-xl text-sm leading-6 text-slate-600">
               {t.learn.subtitle}
             </p>
           </div>
 
-          <div className="min-w-[190px] rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-500">
+          <div className="w-full min-w-[200px] rounded-2xl border border-amber-200 bg-white/80 p-4 sm:w-56">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500">
               <span>{t.learn.completedLabel}</span>
-              <span className="text-teal-800">
+              <span className="font-mono text-teal-800">
                 {completedCount} / {totalScenarios}
               </span>
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-200/80">
               <motion.div
                 initial={{ width: "0%" }}
                 animate={{ width: `${pct}%` }}
                 transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className="h-full rounded-full bg-teal-700"
+                className="h-full rounded-full bg-emerald-600"
               />
             </div>
+            <p className="mt-1.5 text-[11px] font-semibold text-slate-600">
+              {pct}% · {t.learn.pathCompletedSuffix}
+            </p>
           </div>
         </div>
 
         {notice && (
-          <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs text-teal-900">
+          <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/80 px-4 py-2.5 text-xs text-teal-900">
             <span className="flex items-center gap-2">
               <Info className="h-4 w-4 shrink-0" />
               {notice}
@@ -134,7 +151,7 @@ export default function LearnPage() {
         )}
 
         <div className="mt-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-          {t.learn.paths.map((path) => {
+          {t.learn.paths.map((path, idx) => {
             const doneInPath = path.scenarios.filter(
               (s) => answers[`${path.slug}:${s.id}`]
             ).length;
@@ -144,16 +161,25 @@ export default function LearnPage() {
                 key={path.slug}
                 type="button"
                 onClick={() => setSelectedSlug(path.slug)}
-                className={`rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${
+                aria-pressed={active}
+                className={`rounded-xl border p-3.5 text-left transition active:scale-[0.99] ${
                   active
-                    ? "border-teal-700 bg-teal-50/80 text-teal-950 ring-1 ring-teal-200"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    ? "border-teal-600 bg-white text-teal-950 ring-2 ring-teal-200"
+                    : `${PATH_TONES[idx % PATH_TONES.length]} text-slate-700 hover:border-slate-300 hover:bg-white`
                 }`}
               >
-                <span className="block text-[10px] font-bold uppercase text-teal-800">
+                <span className="flex items-center justify-between">
+                  <span className="g-eyebrow text-[9px] text-slate-500">
+                    0{idx + 1}
+                  </span>
+                  {doneInPath === path.scenarios.length && (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                  )}
+                </span>
+                <span className="mt-1.5 block text-[10px] font-bold uppercase tracking-[0.08em] text-teal-800">
                   {path.audience}
                 </span>
-                <span className="mt-1 block text-xs font-bold">
+                <span className="mt-1 block text-xs font-bold leading-snug">
                   {path.title}
                 </span>
                 <span className="mt-2 block text-[11px] font-medium text-slate-500">
@@ -164,7 +190,7 @@ export default function LearnPage() {
             );
           })}
         </div>
-      </div>
+      </header>
 
       <AnimatePresence mode="wait">
         <motion.div
@@ -175,41 +201,49 @@ export default function LearnPage() {
           transition={{ duration: 0.2 }}
           className="space-y-4"
         >
-          <div className="rounded-3xl border border-slate-200 bg-white p-5">
-            <p className="text-xs font-bold uppercase tracking-wider text-teal-800">
-              {activePath.audience}
-            </p>
-            <h2 className="mt-1 text-lg font-bold text-slate-900">
-              {activePath.title}
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              {activePath.summary}
-            </p>
+          <div className="g-panel-sky flex flex-wrap items-start justify-between gap-3 p-5">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-teal-800">
+                {activePath.audience}
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-semibold text-slate-900">
+                {activePath.title}
+              </h2>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600">
+                {activePath.summary}
+              </p>
+            </div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-teal-200 bg-white/80 text-teal-700">
+              <Sparkles className="h-5 w-5" strokeWidth={1.7} />
+            </span>
           </div>
 
-          {activePath.scenarios.map((scenario) => {
+          {activePath.scenarios.map((scenario, scenarioIdx) => {
             const chosenId = answers[`${activePath.slug}:${scenario.id}`];
             const chosenOption = scenario.options.find(
               (o) => o.id === chosenId
             );
 
             return (
-              <div
-                key={scenario.id}
-                className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-bold text-slate-900">
-                    {scenario.title}
-                  </h3>
+              <div key={scenario.id} className="g-card p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-800 font-mono text-[11px] font-bold text-white">
+                      {String(scenarioIdx + 1).padStart(2, "0")}
+                    </span>
+                    <h3 className="font-display text-lg font-semibold text-slate-900">
+                      {scenario.title}
+                    </h3>
+                  </div>
                   {chosenOption && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-2.5 py-0.5 text-[11px] font-bold text-teal-900">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                       <CheckCircle2 className="h-3.5 w-3.5" />{" "}
                       {t.learn.answeredBadge}
                     </span>
                   )}
                 </div>
-                <p className="mt-2.5 rounded-2xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">
+
+                <p className="mt-3 rounded-xl border border-slate-200/70 bg-[#fffdf9] p-4 text-sm leading-relaxed text-slate-700">
                   {scenario.situation}
                 </p>
 
@@ -228,15 +262,23 @@ export default function LearnPage() {
                             opt.id
                           )
                         }
-                        className={`w-full rounded-2xl border p-4 text-left text-xs leading-relaxed transition active:scale-[0.99] sm:text-sm ${
+                        aria-pressed={selected}
+                        className={`group flex w-full items-center justify-between gap-3 rounded-xl border p-4 text-left text-xs leading-relaxed transition active:scale-[0.995] sm:text-sm ${
                           selected
                             ? opt.isRecommended
-                              ? "border-teal-600 bg-teal-50 text-teal-950 ring-1 ring-teal-200"
+                              ? "border-emerald-500 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200"
                               : "border-amber-500 bg-amber-50 text-amber-950 ring-1 ring-amber-200"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/40"
                         }`}
                       >
-                        <span className="font-semibold">{opt.label}</span>
+                        <span className="font-medium">{opt.label}</span>
+                        <ArrowRight
+                          className={`h-4 w-4 shrink-0 transition ${
+                            selected
+                              ? "opacity-100"
+                              : "text-slate-300 group-hover:translate-x-0.5 group-hover:text-teal-700"
+                          }`}
+                        />
                       </button>
                     );
                   })}
@@ -247,9 +289,9 @@ export default function LearnPage() {
                     <motion.div
                       initial={{ opacity: 0, y: 4 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className={`mt-4 rounded-2xl border p-4 text-xs leading-relaxed ${
+                      className={`mt-4 rounded-xl border p-4 text-xs leading-relaxed ${
                         chosenOption.isRecommended
-                          ? "border-teal-200 bg-teal-50 text-teal-950"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-950"
                           : "border-amber-200 bg-amber-50 text-amber-950"
                       }`}
                     >

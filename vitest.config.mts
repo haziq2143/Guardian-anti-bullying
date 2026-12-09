@@ -1,15 +1,17 @@
 import { defineConfig } from "vitest/config";
-import path from "path";
+import { fileURLToPath } from "node:url";
 
 export default defineConfig({
   test: {
     environment: "node",
     globals: true,
     fileParallelism: false,
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
 });

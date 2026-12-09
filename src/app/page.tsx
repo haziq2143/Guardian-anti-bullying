@@ -79,7 +79,7 @@ export default function HomePage() {
   return (
     <PageTransition>
       {/* Hero: editorial statement on the left, live operating panel on the right. */}
-      <section className="relative overflow-hidden bg-[#0b2b22] text-[#f4f0e6]">
+      <section className="relative mx-3 mt-4 overflow-hidden rounded-2xl bg-[#B9DCEB] text-[#426477] shadow-sm sm:mx-6 sm:mt-6 xl:mx-auto xl:max-w-7xl">
         <div aria-hidden="true" className="g-grid-reveal absolute inset-0 opacity-70" />
         <div
           aria-hidden="true"
@@ -87,31 +87,35 @@ export default function HomePage() {
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-red-400/60 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#426477]/30 to-transparent"
         />
 
         <div className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16">
           <div className="grid items-start gap-10 lg:grid-cols-12 lg:gap-12">
             <div className="lg:col-span-7">
               <div className="flex items-center gap-3">
-                <span className="h-px w-10 bg-red-400/80" />
-                <span className="g-eyebrow text-[10px] text-red-200">
+                <span className="h-px w-10 bg-[#426477]/50" />
+                <span className="g-eyebrow text-[10px] text-[#426477]">
                   {t.home.badge}
                 </span>
               </div>
 
-              <h1 className="g-display mt-6 max-w-3xl text-[2.75rem] text-[#f4f0e6] sm:text-6xl lg:text-[4.3rem]">
+              <h1 className="g-display mt-6 max-w-3xl text-[2.25rem] text-[#344e5b] sm:text-5xl lg:text-[4.3rem]">
                 {t.home.heroTitle}
               </h1>
 
-              <p className="mt-6 max-w-xl text-sm leading-7 text-emerald-50/70">
+              <p className="mt-4 text-sm font-bold text-[#426477]">
+                {t.home.brandTagline}
+              </p>
+
+              <p className="mt-6 max-w-xl text-sm leading-7 text-[#426477]/90">
                 {t.home.heroSubtitle}
               </p>
 
               <div className="mt-8 flex flex-wrap gap-2.5">
                 <Link
                   href="/sos"
-                  className="group inline-flex items-center gap-2 rounded-sm bg-red-600 px-5 py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-white transition hover:bg-red-500 active:scale-[0.99]"
+                  className="group inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-white transition hover:bg-red-700 active:scale-[0.99]"
                 >
                   <AlertTriangle className="h-4 w-4" />
                   {t.home.ctaSos}
@@ -119,42 +123,42 @@ export default function HomePage() {
                 </Link>
                 <Link
                   href="/report"
-                  className="inline-flex items-center gap-2 rounded-sm border border-white/25 bg-white/5 px-5 py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-[#f4f0e6] transition hover:border-white/50 hover:bg-white/10"
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#426477]/20 bg-white px-5 py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-[#426477] transition hover:border-[#426477]/40 hover:bg-[#fff9f0]"
                 >
                   <FileWarning className="h-4 w-4" />
                   {t.home.ctaReport}
                 </Link>
                 <Link
                   href="/support"
-                  className="inline-flex items-center gap-2 px-3 py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-emerald-50/65 transition hover:text-[#f4f0e6]"
+                  className="inline-flex items-center gap-2 px-3 py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-[#426477]/80 transition hover:text-[#344e5b]"
                 >
                   {t.home.ctaSupport}
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
 
-              <div className="mt-10 grid max-w-2xl grid-cols-3 gap-4 border-t border-white/15 pt-5">
+              <div className="mt-10 grid max-w-2xl grid-cols-3 gap-4 border-t border-[#426477]/20 pt-5">
                 <div>
-                  <p className="g-eyebrow text-[9px] text-emerald-100/45">
+                  <p className="g-eyebrow text-[9px] text-slate-700">
                     {t.home.statResponders}
                   </p>
-                  <p className="mt-1 font-display text-3xl font-semibold leading-none text-[#f4f0e6]">
+                  <p className="mt-1 font-display text-3xl font-semibold leading-none text-[#344e5b]">
                     {stats ? <AnimatedNumber value={stats.verifiedRespondersCount} /> : "—"}
                   </p>
                 </div>
                 <div>
-                  <p className="g-eyebrow text-[9px] text-emerald-100/45">
+                  <p className="g-eyebrow text-[9px] text-slate-700">
                     {t.home.statReports}
                   </p>
-                  <p className="mt-1 font-display text-3xl font-semibold leading-none text-[#f4f0e6]">
+                  <p className="mt-1 font-display text-3xl font-semibold leading-none text-[#344e5b]">
                     {stats ? <AnimatedNumber value={stats.reportsCount} /> : "—"}
                   </p>
                 </div>
                 <div>
-                  <p className="g-eyebrow text-[9px] text-emerald-100/45">
+                  <p className="g-eyebrow text-[9px] text-slate-700">
                     {t.home.statSos}
                   </p>
-                  <p className="mt-1 font-display text-3xl font-semibold leading-none text-[#f4f0e6]">
+                  <p className="mt-1 font-display text-3xl font-semibold leading-none text-[#344e5b]">
                     {stats ? <AnimatedNumber value={stats.sosSessionsCount} /> : "—"}
                   </p>
                 </div>
@@ -162,18 +166,18 @@ export default function HomePage() {
             </div>
 
             <div className="lg:col-span-5">
-              <div className="relative border border-white/20 bg-[#071d17]/80 p-5 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.8)] backdrop-blur-sm sm:p-6">
-                <div className="mb-5 flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <div className="relative rounded-2xl border border-white bg-white p-5 shadow-sm sm:p-6">
+                <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="relative flex h-2 w-2">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-50" />
-                      <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" />
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-600 opacity-25" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
                     </span>
-                    <span className="g-eyebrow text-[9px] text-emerald-100/70">
+                    <span className="g-eyebrow text-[9px] text-slate-700">
                       {user ? t.home.roleWorkspaceLabel : t.home.tieringTitle}
                     </span>
                   </div>
-                  <span className="g-eyebrow text-[9px] text-emerald-100/35">
+                  <span className="g-eyebrow text-[9px] text-emerald-700">
                     LIVE
                   </span>
                 </div>
@@ -181,30 +185,30 @@ export default function HomePage() {
                 {user ? (
                   <div className="space-y-4">
                     <div>
-                      <p className="g-eyebrow text-[9px] text-emerald-100/40">
+                      <p className="g-eyebrow text-[9px] text-slate-500">
                         {t.enums.roles[user.role]}
                       </p>
-                      <p className="mt-1 font-display text-2xl font-semibold text-[#f4f0e6]">
+                      <p className="mt-1 font-display text-2xl font-semibold text-[#344e5b]">
                         {t.home.welcomeBack} {user.name}
                       </p>
-                      <p className="mt-1 text-[11px] leading-relaxed text-emerald-100/55">
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
                         {t.home.memberWelcomeHint}
                       </p>
                     </div>
 
                     <MemberResponderStatus />
 
-                    <div className="grid gap-1.5 border-t border-white/10 pt-3">
+                    <div className="grid gap-1.5 border-t border-slate-200 pt-3">
                       <Link
                         href="/sos"
-                        className="group flex items-center justify-between border-l-2 border-red-500 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.1em] text-red-100 transition hover:bg-white/5"
+                        className="group flex items-center justify-between rounded-lg border-l-2 border-red-600 px-3 py-3 text-xs font-bold uppercase tracking-[0.08em] text-red-800 transition hover:bg-red-50"
                       >
                         {t.home.goSosConsole}
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                       <Link
                         href="/report"
-                        className="group flex items-center justify-between px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-50/65 transition hover:bg-white/5 hover:text-white"
+                        className="group flex items-center justify-between rounded-lg px-3 py-3 text-xs font-semibold text-slate-700 transition hover:bg-sky-50 hover:text-slate-900"
                       >
                         {t.home.goMyReports}
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -212,7 +216,7 @@ export default function HomePage() {
                       {user.responderVerificationStatus != null && (
                         <Link
                           href="/responder"
-                          className="group flex items-center justify-between px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-50/65 transition hover:bg-white/5 hover:text-white"
+                          className="group flex items-center justify-between rounded-lg px-3 py-3 text-xs font-semibold text-slate-700 transition hover:bg-sky-50 hover:text-slate-900"
                         >
                           <span className="flex items-center gap-2">
                             <Radio className="h-3.5 w-3.5 text-teal-300" />
@@ -224,7 +228,7 @@ export default function HomePage() {
                       {isStaff && (
                         <Link
                           href="/cases"
-                          className="group flex items-center justify-between px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-50/65 transition hover:bg-white/5 hover:text-white"
+                          className="group flex items-center justify-between rounded-lg px-3 py-3 text-xs font-semibold text-slate-700 transition hover:bg-sky-50 hover:text-slate-900"
                         >
                           <span className="flex items-center gap-2">
                             <ShieldCheck className="h-3.5 w-3.5 text-teal-300" />
@@ -236,7 +240,7 @@ export default function HomePage() {
                       {isAdmin && (
                         <Link
                           href="/admin"
-                          className="group flex items-center justify-between px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-50/65 transition hover:bg-white/5 hover:text-white"
+                          className="group flex items-center justify-between rounded-lg px-3 py-3 text-xs font-semibold text-slate-700 transition hover:bg-sky-50 hover:text-slate-900"
                         >
                           <span className="flex items-center gap-2">
                             <UserCheck className="h-3.5 w-3.5 text-teal-300" />
@@ -247,7 +251,7 @@ export default function HomePage() {
                       )}
                       <Link
                         href="/settings"
-                        className="group flex items-center justify-between px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-50/45 transition hover:bg-white/5 hover:text-white"
+                        className="group flex items-center justify-between rounded-lg px-3 py-3 text-xs font-semibold text-slate-500 transition hover:bg-sky-50 hover:text-slate-900"
                       >
                         <span className="flex items-center gap-2">
                           <Settings className="h-3.5 w-3.5" />
@@ -259,39 +263,39 @@ export default function HomePage() {
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div className="border-l-2 border-red-500 bg-red-950/25 px-3.5 py-3">
-                      <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-red-100">
+                    <div className="rounded-r-xl border border-red-200 border-l-4 border-l-red-600 bg-red-50 px-3.5 py-3">
+                      <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-red-900">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         {t.home.sosNowTitle}
                       </p>
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-red-100/65">
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-red-900">
                         {t.home.sosNowDesc}
                       </p>
                     </div>
-                    <div className="border-l-2 border-amber-400 bg-amber-950/20 px-3.5 py-3">
-                      <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-amber-100">
+                    <div className="rounded-r-xl border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50 px-3.5 py-3">
+                      <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-amber-950">
                         <ShieldAlert className="h-3.5 w-3.5" />
                         {t.home.helpAlertTitle}
                       </p>
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-amber-100/65">
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-amber-950">
                         {t.home.helpAlertDesc}
                       </p>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5 pt-1">
                       <Link
                         href="/login"
-                        className="rounded-sm bg-[#f4f0e6] py-2.5 text-center text-[10px] font-bold uppercase tracking-[0.12em] text-[#0b2b22] transition hover:bg-white"
+                        className="rounded-xl bg-[#426477] py-3 text-center text-xs font-bold uppercase tracking-[0.08em] text-white transition hover:bg-[#344e5b]"
                       >
                         {t.nav.signIn}
                       </Link>
                       <Link
                         href="/register"
-                        className="rounded-sm border border-white/25 py-2.5 text-center text-[10px] font-bold uppercase tracking-[0.12em] text-[#f4f0e6] transition hover:bg-white/10"
+                        className="rounded-xl border border-slate-300 py-3 text-center text-xs font-bold uppercase tracking-[0.08em] text-slate-700 transition hover:bg-slate-50"
                       >
                         {t.nav.createAccount}
                       </Link>
                     </div>
-                    <p className="flex items-center gap-1.5 pt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-emerald-100/35">
+                    <p className="flex items-center gap-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                       <HeartHandshake className="h-3 w-3" />
                       {t.home.privacyHeading}
                     </p>
@@ -303,8 +307,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Situation triage: a decision table, not four competing cards. */}
-      <section className="border-b border-slate-200 bg-[#f4f0e6]">
+      {/* Situation triage: four clear routes into the most common safety flows. */}
+      <section className="border-b border-slate-200 bg-transparent">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
           <div className="mb-4 flex items-center gap-2">
             <Compass className="h-3.5 w-3.5 text-teal-700" />
@@ -312,14 +316,12 @@ export default function HomePage() {
               {t.home.triageHeading}
             </span>
           </div>
-          <div className="grid border-t border-slate-300 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {t.home.situations.map((s, idx) => (
               <Link
                 key={s.title}
                 href={s.href}
-                className={`group relative flex flex-col justify-between border-b border-slate-300 px-4 py-5 transition hover:bg-white/45 sm:px-5 ${
-                  idx < 3 ? "lg:border-r" : ""
-                } ${idx < 2 ? "sm:border-r" : ""}`}
+                className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white/80 px-4 py-5 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-300 hover:bg-white hover:shadow-md sm:px-5"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -350,7 +352,7 @@ export default function HomePage() {
       </section>
 
       {/* Community snapshot as a data band. */}
-      <section className="border-b border-slate-300 bg-[#e9e1d0]">
+      <section className="border-b border-slate-200 bg-[#f7f0e5]">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="g-eyebrow text-[9px] text-slate-500">
@@ -431,7 +433,7 @@ export default function HomePage() {
             {t.home.modelSteps.map((step) => (
               <div
                 key={step.num}
-                className="flex flex-col justify-between bg-[#f4f0e6] p-5"
+                className="flex flex-col justify-between bg-[#fff9f0] p-5"
               >
                 <span className="font-display text-5xl font-semibold leading-none text-slate-300">
                   {step.num.padStart(2, "0")}
@@ -510,7 +512,7 @@ export default function HomePage() {
       </section>
 
       {/* Privacy manifesto. */}
-      <section className="bg-[#0b2b22] text-[#f4f0e6]">
+      <section className="bg-[#B8D4BE] text-[#426477]">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
           <button
             type="button"
@@ -518,35 +520,35 @@ export default function HomePage() {
             className="grid w-full grid-cols-[auto_1fr_auto] items-start gap-4 text-left sm:gap-6"
             aria-expanded={showPrivacyDetails}
           >
-            <span className="mt-1 flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/5">
-              <Lock className="h-4 w-4 text-emerald-200" />
+            <span className="mt-1 flex h-9 w-9 items-center justify-center rounded-full border border-[#426477]/20 bg-white/40">
+              <Lock className="h-4 w-4 text-[#426477]" />
             </span>
             <div>
-              <span className="g-eyebrow text-[9px] text-emerald-100/45">
+              <span className="g-eyebrow text-[9px] text-slate-700">
                 {t.footer.privacyTitle}
               </span>
-              <h2 className="mt-2 max-w-2xl font-display text-3xl font-semibold leading-tight text-[#f4f0e6] sm:text-4xl">
+              <h2 className="mt-2 max-w-2xl font-display text-3xl font-semibold leading-tight text-[#344e5b] sm:text-4xl">
                 {t.home.privacyHeading}
               </h2>
             </div>
             <ChevronDown
-              className={`mt-1 h-5 w-5 shrink-0 text-emerald-100/60 transition ${
+              className={`mt-1 h-5 w-5 shrink-0 text-[#426477]/80 transition ${
                 showPrivacyDetails ? "rotate-180" : ""
               }`}
             />
           </button>
           <ExpandableSection open={showPrivacyDetails}>
-            <p className="mt-5 max-w-3xl border-t border-white/15 pt-5 text-xs leading-relaxed text-emerald-50/65">
+            <p className="mt-5 max-w-3xl border-t border-[#426477]/20 pt-5 text-sm leading-relaxed text-slate-700">
               {t.home.privacyBody}
             </p>
           </ExpandableSection>
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-4 text-[9px] font-semibold uppercase tracking-[0.12em] text-emerald-100/40">
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#426477]/20 pt-4 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-700">
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
               {t.home.modelSteps[2].title}
             </span>
             <span className="flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
               {t.home.modelSteps[1].title}
             </span>
           </div>

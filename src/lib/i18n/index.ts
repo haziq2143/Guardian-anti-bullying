@@ -9,25 +9,13 @@ export type {
   LocalizedLearningPath,
   LocalizedSupportGuide,
 } from "./types";
+export { formatTemplate, normalizeLocale } from "./utils";
 
 export const DICTIONARIES: Record<Locale, TranslationDict> = {
   en,
   id,
 };
 
-export function normalizeLocale(input: unknown): Locale {
-  return input === "id" ? "id" : "en";
-}
-
 export function getDictionary(locale: Locale): TranslationDict {
   return DICTIONARIES[locale] ?? en;
-}
-
-export function formatTemplate(
-  template: string,
-  vars: Record<string, string | number>
-): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) =>
-    vars[key] !== undefined ? String(vars[key]) : `{${key}}`
-  );
 }

@@ -1,6 +1,6 @@
 # GUARDIAN — Anti-Bullying & Community Protection Platform
 
-GUARDIAN is a full-stack community safety, bullying prevention, confidential incident reporting, case triage, and verified nearby SOS alerting web application built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Prisma ORM**, **SQLite**, and **Leaflet / OpenStreetMap**.
+GUARDIAN is a full-stack community safety, bullying prevention, confidential incident reporting, case triage, and verified nearby SOS alerting web application built with **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Prisma ORM**, **SQLite**, and **Leaflet / OpenStreetMap**.
 
 Every account is an **Anggota GUARDIAN (GUARDIAN Member)**. Being a responder is an optional, verified capability layered on top of membership — not an account type, and never a separate registration path. Members can always send their own SOS and submit reports, including while they are verified responders.
 
@@ -47,7 +47,7 @@ Every account is an **Anggota GUARDIAN (GUARDIAN Member)**. Being a responder is
 ## Local Setup & Installation
 
 ### Prerequisites
-- Node.js 20+ (verified on Node.js v24.22.0) and npm
+- Node.js 20.9+ (verified on Node.js v24.22.0) and npm
 
 ### 1. Configure Environment
 Copy `.env.example` to `.env`:
@@ -59,6 +59,10 @@ Default `.env` variables:
 - `SESSION_SECRET="replace-with-32-plus-char-random-secret-key"`
 - `NEXT_PUBLIC_APP_NAME="GUARDIAN"`
 - `RESPONDER_SEARCH_RADIUS_KM="10"` (platform-wide geo discovery radius; the effective radius is `min(platform radius, responder.radiusKm)` and the platform value is capped at `50 km`)
+- `TRUST_PROXY_HEADERS="false"` (set to `true` only behind a trusted reverse proxy; otherwise `X-Forwarded-For`/`X-Real-IP` are ignored for rate limiting)
+- `ENABLE_HSTS="false"` (set to `true` on HTTPS deployments to emit `Strict-Transport-Security`)
+
+> **Evidence storage:** uploads are written to `storage/evidence/` by default. For serverless/PaaS deployments set `EVIDENCE_STORAGE="s3"` and provide `S3_BUCKET`, `S3_REGION`, optional `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`. This works with AWS S3, Cloudflare R2, MinIO, or any S3-compatible store. The bucket can stay private: downloads are proxied through the authenticated evidence API, so no public URLs are exposed.
 
 ### 2. Install, Push Schema, and Seed Demo Data
 ```bash
@@ -67,7 +71,7 @@ npx prisma generate
 npx prisma db push
 npm run db:seed
 ```
-> **Upgrading an existing database:** `prisma/migrations/20261207000000_unified_membership/migration.sql` performs the safe unified-membership upgrade (role collapse, general-community scope, responder capability columns, forced off-duty for non-verified profiles, orphan-profile cleanup). A pre-upgrade copy of the demo database is kept at `prisma/dev.db.pre-unified-membership.bak`. Run the SQL with `sqlite3 prisma/dev.db < prisma/migrations/20261207000000_unified_membership/migration.sql`, then `npx prisma db push` to confirm the schema is in sync.
+> **Upgrading an existing database:** `prisma/migrations/20261207000000_unified_membership/migration.sql` performs the safe unified-membership upgrade (role collapse, general-community scope, responder capability columns, forced off-duty for non-verified profiles, orphan-profile cleanup). Run the SQL with `sqlite3 prisma/dev.db < prisma/migrations/20261207000000_unified_membership/migration.sql`, then `npx prisma db push` to confirm the schema is in sync.
 
 ### 3. Run in Development or Production
 ```bash
@@ -80,9 +84,11 @@ Open `http://localhost:3000`.
 
 ### 4. Verification Commands
 ```bash
-npm run typecheck   # tsc --noEmit
-npm test            # vitest run (12-scenario unified membership & security suite)
+npm run typecheck   # next typegen + tsc --noEmit
+npm run lint        # ESLint (Next.js core-web-vitals + TypeScript)
+npm test            # vitest run (19-scenario unified membership & security suite)
 npm run build       # next build
+npm run db:cleanup  # optional: prune expired sessions & stale rate-limit buckets
 ```
 
 ---
@@ -117,5 +123,3 @@ All seeded accounts use the password: **`GuardianDemo2026!`** (and are also avai
    - Open `/report`, submit a `CONFIDENTIAL_MINIMAL` report with PNG/PDF evidence -> tracking code `GRD-2026-...` issued.
    - Sign in as Case Handler (`/cases`) -> reporter identity shows `Confidential Reporter (Minimized)`, add an `INTERNAL_NOTE` (hidden from reporter) and `FOLLOW_UP` (visible to reporter), and review explainable keyword/area clusters in the Pattern Analyzer.
 5. **Auditability (`admin@guardian.local`):** Open `/admin` to inspect recorded `SUCCESS`, `DENIED`, and `RATE_LIMITED` security events alongside `/insights` aggregate metrics.
-#   G u a r d i a n - a n t i - b u l l y i n g  
- 

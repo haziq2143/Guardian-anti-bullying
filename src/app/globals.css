@@ -3,45 +3,43 @@
 /*
  * GUARDIAN visual system
  * ----------------------
- * Direction: a civic safety field manual, not a generic SaaS dashboard.
- * Warm paper, deep evergreen, signal red, editorial serif display type,
- * hard rules and restrained radii. Every surface should feel deliberate,
- * legible under stress, and honest about what it is.
+ * Direction: a welcoming, human-centered community safety platform.
+ * Warm ivory, calm sky blue, sage, peach, and sunshine; urgent red is
+ * reserved for danger. Keep every surface clear, accessible, and reassuring.
  */
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, -apple-system,
+  --font-sans: var(--font-jakarta), Inter, ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia,
-    "Times New Roman", serif;
+  --font-display: var(--font-jakarta), Inter, ui-sans-serif, system-ui, sans-serif;
   --font-mono: "SFMono-Regular", "Cascadia Code", "Roboto Mono", Consolas,
     "Liberation Mono", monospace;
 
-  /* Warm neutral scale replaces the default cool slate. */
-  --color-slate-50: #f7f4ec;
-  --color-slate-100: #eee9dd;
-  --color-slate-200: #ddd5c5;
-  --color-slate-300: #c8bda9;
-  --color-slate-400: #9b8f7a;
-  --color-slate-500: #776d5c;
-  --color-slate-600: #5a5245;
-  --color-slate-700: #433d33;
-  --color-slate-800: #2b2721;
-  --color-slate-900: #1a1814;
-  --color-slate-950: #0d0c0a;
+  /* Warm ivory neutrals and calm-blue brand scale. */
+  --color-slate-50: #fff9f0;
+  --color-slate-100: #f7f0e5;
+  --color-slate-200: #eee2d3;
+  --color-slate-300: #ddcdb9;
+  --color-slate-400: #b59c83;
+  --color-slate-500: #7a6653;
+  --color-slate-600: #65584c;
+  --color-slate-700: #53656c;
+  --color-slate-800: #405963;
+  --color-slate-900: #344e5b;
+  --color-slate-950: #233f4e;
 
-  /* Evergreen primary scale. */
-  --color-teal-50: #eef6f1;
-  --color-teal-100: #d8eadf;
-  --color-teal-200: #b2d6c4;
-  --color-teal-300: #81bba3;
-  --color-teal-400: #4f9a80;
-  --color-teal-500: #2f7d63;
-  --color-teal-600: #20644f;
-  --color-teal-700: #185040;
-  --color-teal-800: #123f34;
-  --color-teal-900: #0d332b;
-  --color-teal-950: #071f1a;
+  /* Legacy teal utilities map to the GUARDIAN calm-blue brand. */
+  --color-teal-50: #f2f8fa;
+  --color-teal-100: #e3f1f5;
+  --color-teal-200: #b9dceb;
+  --color-teal-300: #8fc4d7;
+  --color-teal-400: #64a5be;
+  --color-teal-500: #52869c;
+  --color-teal-600: #426477;
+  --color-teal-700: #355563;
+  --color-teal-800: #2d4854;
+  --color-teal-900: #243b46;
+  --color-teal-950: #182a32;
 
   /* Signal red: reserved for SOS / immediate danger. */
   --color-red-50: #fdf2ef;
@@ -69,36 +67,49 @@
   --color-amber-900: #553314;
   --color-amber-950: #301c09;
 
-  --color-emerald-50: #eef8f1;
-  --color-emerald-100: #d7efde;
-  --color-emerald-200: #b0dfbd;
-  --color-emerald-300: #7cc78f;
-  --color-emerald-400: #4aab63;
-  --color-emerald-500: #2e8c48;
-  --color-emerald-600: #217038;
-  --color-emerald-700: #1b582e;
-  --color-emerald-800: #174727;
-  --color-emerald-900: #133b22;
+  /* Sage stays semantic for verification, support, and recovery states. */
+  --color-emerald-50: #f2f7f2;
+  --color-emerald-100: #e5efe5;
+  --color-emerald-200: #d1e2d4;
+  --color-emerald-300: #b8d4be;
+  --color-emerald-400: #90b79a;
+  --color-emerald-500: #688c72;
+  --color-emerald-600: #4c7155;
+  --color-emerald-700: #3a5943;
+  --color-emerald-800: #2d4635;
+  --color-emerald-900: #23392b;
 
-  /* Tighter radii: architectural, not candy. */
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.625rem;
-  --radius-2xl: 0.875rem;
-  --radius-3xl: 1.125rem;
+  --color-peach-50: #fff7f3;
+  --color-peach-100: #f5c5b2;
+  --color-peach-200: #eaa991;
+  --color-sunshine-50: #fffae9;
+  --color-sunshine-100: #f6df9b;
+  --color-sunshine-200: #e5c76f;
+
+  /* Softer corners for a calmer, more approachable interface. */
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.5rem;
 
   --shadow-sm: 0 1px 2px rgba(13, 12, 10, 0.06);
   --shadow-md: 0 8px 24px -12px rgba(13, 12, 10, 0.18);
 }
 
 :root {
-  --guardian-paper: #f4f0e6;
-  --guardian-paper-deep: #e9e1d0;
-  --guardian-ink: #1a1814;
-  --guardian-forest: #0b2b22;
-  --guardian-forest-deep: #071d17;
+  --guardian-paper: #fff9f0;
+  --guardian-paper-deep: #f7f0e5;
+  --guardian-ink: #344e5b;
+  --guardian-brand: #426477;
+  --guardian-sky: #b9dceb;
+  --guardian-sage: #b8d4be;
+  --guardian-peach: #f5c5b2;
+  --guardian-sunshine: #f6df9b;
+  --guardian-forest: #426477;
+  --guardian-forest-deep: #344e5b;
   --guardian-signal: #c73522;
-  --guardian-amber: #b06e12;
-  --guardian-rule: #d7cebc;
+  --guardian-amber: #a96812;
+  --guardian-rule: #eadfd1;
 }
 
 html {
@@ -108,18 +119,17 @@ html {
 body {
   background-color: var(--guardian-paper);
   background-image:
-    linear-gradient(to right, rgba(26, 24, 20, 0.028) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(26, 24, 20, 0.028) 1px, transparent 1px);
-  background-size: 48px 48px;
+    radial-gradient(ellipse at 50% -22rem, rgba(185, 220, 235, 0.24), transparent 44rem);
   color: var(--guardian-ink);
   font-family: var(--font-sans);
+  font-size: 15px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
 ::selection {
-  background: var(--guardian-forest);
-  color: #f4f0e6;
+  background: var(--guardian-brand);
+  color: #fff9f0;
 }
 
 h1 {
@@ -129,16 +139,16 @@ h1 {
 }
 
 *:focus-visible {
-  outline: 2px solid #185040;
+  outline: 2px solid #426477;
   outline-offset: 3px;
 }
 
 /* Utility vocabulary used by the redesigned shell and key screens. */
 .g-eyebrow {
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -162,23 +172,24 @@ h1 {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--guardian-rule);
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.36);
-  box-shadow: none;
-  padding: 1.75rem;
+  border-radius: 1.25rem;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 16px 40px -32px rgba(66, 100, 119, 0.3);
+  padding: 1.5rem;
 }
 
 .g-page-head::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: var(--guardian-forest);
+  inset: 1.5rem auto 1.5rem 0;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--guardian-brand);
 }
 
 .g-page-head h1 {
   font-family: var(--font-display);
-  font-size: clamp(1.65rem, 2.6vw, 2.35rem);
+  font-size: clamp(1.8rem, 2.8vw, 2.5rem);
   font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.025em;
@@ -186,23 +197,182 @@ h1 {
 
 @media (min-width: 640px) {
   .g-page-head {
-    padding: 2rem;
+    padding: 2rem 2.25rem;
   }
+}
+
+/* Page masthead accent variants keep each module recognisable without noise. */
+.g-page-head--sky {
+  background:
+    linear-gradient(120deg, rgba(185, 220, 235, 0.5), rgba(255, 255, 255, 0.96) 58%);
+}
+
+.g-page-head--sage {
+  background:
+    linear-gradient(120deg, rgba(184, 212, 190, 0.42), rgba(255, 255, 255, 0.96) 58%);
+}
+
+.g-page-head--peach {
+  background:
+    linear-gradient(120deg, rgba(245, 197, 178, 0.38), rgba(255, 255, 255, 0.96) 58%);
+}
+
+.g-page-head--sunshine {
+  background:
+    linear-gradient(120deg, rgba(246, 223, 155, 0.4), rgba(255, 255, 255, 0.96) 58%);
+}
+
+/* Shared surface: white card, warm border, barely-there elevation. */
+.g-card {
+  border: 1px solid var(--guardian-rule);
+  border-radius: 1.25rem;
+  background-color: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(66, 100, 119, 0.04),
+    0 22px 48px -42px rgba(66, 100, 119, 0.4);
+}
+
+.g-card-soft {
+  border: 1px solid var(--guardian-rule);
+  border-radius: 1.25rem;
+  background-color: #fffdf9;
+}
+
+.g-panel-sky {
+  border: 1px solid rgba(66, 100, 119, 0.14);
+  border-radius: 1.125rem;
+  background-color: rgba(185, 220, 235, 0.3);
+}
+
+.g-panel-sage {
+  border: 1px solid rgba(58, 89, 67, 0.16);
+  border-radius: 1.125rem;
+  background-color: rgba(184, 212, 190, 0.26);
+}
+
+.g-panel-peach {
+  border: 1px solid rgba(152, 105, 85, 0.18);
+  border-radius: 1.125rem;
+  background-color: rgba(245, 197, 178, 0.26);
+}
+
+.g-panel-sunshine {
+  border: 1px solid rgba(156, 100, 19, 0.16);
+  border-radius: 1.125rem;
+  background-color: rgba(246, 223, 155, 0.28);
+}
+
+.g-icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  border-radius: 0.875rem;
+  border: 1px solid rgba(66, 100, 119, 0.14);
+  background-color: rgba(185, 220, 235, 0.36);
+  color: var(--guardian-brand);
+}
+
+.g-section-title {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--guardian-ink);
+}
+
+.g-empty {
+  border: 1px dashed var(--guardian-rule);
+  border-radius: 1.125rem;
+  background-color: rgba(255, 253, 249, 0.8);
+  padding: 2rem 1.25rem;
+  text-align: center;
+}
+
+.g-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.g-kpi {
+  min-height: 5.25rem;
+  border: 1px solid var(--guardian-rule);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.78);
+  padding: 0.875rem;
+}
+
+.g-kpi strong {
+  display: block;
+  margin-top: 0.25rem;
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  line-height: 1;
+  color: var(--guardian-ink);
+}
+
+@media (min-width: 640px) {
+  .g-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+main p {
+  line-height: 1.65;
+}
+
+main .rounded-sm,
+main .rounded-none,
+header .rounded-sm,
+footer .rounded-sm {
+  border-radius: 0.75rem;
+}
+
+main input:not([type="checkbox"]):not([type="radio"]),
+main select,
+main textarea {
+  border-radius: 0.75rem;
+  min-height: 2.75rem;
+}
+
+main input:not([type="checkbox"]):not([type="radio"]):focus,
+main select:focus,
+main textarea:focus {
+  border-color: #426477;
+  box-shadow: 0 0 0 3px rgba(66, 100, 119, 0.14);
+}
+
+main .rounded-3xl {
+  border-radius: 1.25rem;
+}
+
+main button:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 2.75rem;
+}
+
+main [id] {
+  scroll-margin-top: 7rem;
+}
+
+.mobile-safety-dock {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 .g-grid-reveal {
   background-image:
-    linear-gradient(to right, rgba(244, 240, 230, 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(244, 240, 230, 0.07) 1px, transparent 1px);
-  background-size: 56px 56px;
+    radial-gradient(ellipse at 18% 0%, rgba(255, 255, 255, 0.5), transparent 36%),
+    radial-gradient(ellipse at 100% 100%, rgba(246, 223, 155, 0.3), transparent 34%);
 }
 
 .g-radar {
   background:
-    radial-gradient(circle at center, transparent 0 31%, rgba(244, 240, 230, 0.16) 31.2% 31.6%, transparent 31.8%),
-    radial-gradient(circle at center, transparent 0 48%, rgba(244, 240, 230, 0.13) 48.2% 48.6%, transparent 48.8%),
-    radial-gradient(circle at center, transparent 0 65%, rgba(244, 240, 230, 0.1) 65.2% 65.6%, transparent 65.8%),
-    radial-gradient(circle at center, transparent 0 82%, rgba(244, 240, 230, 0.07) 82.2% 82.6%, transparent 82.8%);
+    radial-gradient(circle at center, transparent 0 31%, rgba(66, 100, 119, 0.13) 31.2% 31.6%, transparent 31.8%),
+    radial-gradient(circle at center, transparent 0 48%, rgba(66, 100, 119, 0.1) 48.2% 48.6%, transparent 48.8%),
+    radial-gradient(circle at center, transparent 0 65%, rgba(66, 100, 119, 0.08) 65.2% 65.6%, transparent 65.8%),
+    radial-gradient(circle at center, transparent 0 82%, rgba(66, 100, 119, 0.06) 82.2% 82.6%, transparent 82.8%);
 }
 
 .g-scan-line {
@@ -249,5 +419,11 @@ h1 {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 639px) {
+  main {
+    padding-bottom: 5rem;
   }
 }

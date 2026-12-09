@@ -3,7 +3,6 @@ import path from "path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import {
-  expireStaleSosSessions,
   getResponderSearchRadiusKm,
 } from "@/lib/sos-service";
 import { analyzeIncidentPatterns } from "@/lib/pattern-analyzer";
@@ -18,7 +17,7 @@ import { POST as logoutPost } from "@/app/api/auth/logout/route";
 import { GET as meGet } from "@/app/api/auth/me/route";
 
 // SOS handlers
-import { GET as sosListGet, POST as sosCreatePost } from "@/app/api/sos/route";
+import { POST as sosCreatePost } from "@/app/api/sos/route";
 import { GET as sosDetailGet } from "@/app/api/sos/[id]/route";
 import { POST as sosRespondPost } from "@/app/api/sos/[id]/respond/route";
 import { POST as sosTransitionPost } from "@/app/api/sos/[id]/transition/route";
@@ -28,7 +27,6 @@ import { GET as sosStreamGet } from "@/app/api/sos/stream/route";
 // Responder & Admin handlers
 import { GET as responderAlertsGet } from "@/app/api/responder/alerts/route";
 import {
-  GET as responderProfileGet,
   PATCH as responderProfilePatch,
 } from "@/app/api/responder/profile/route";
 import { POST as responderApplyPost } from "@/app/api/responder/apply/route";
@@ -48,6 +46,32 @@ import {
   GET as prefsGet,
   PATCH as prefsPatch,
 } from "@/app/api/user/preferences/route";
+import {
+  DELETE as recoveryEntriesDelete,
+  GET as recoveryEntriesGet,
+  POST as recoveryEntriesPost,
+} from "@/app/api/recovery/entries/route";
+import { PUT as saveSafetyReview } from "@/app/api/cases/[id]/safety-review/route";
+import { GET as safeZonesGet, POST as safeZonesPost } from "@/app/api/safe-zones/route";
+import { GET as adminSafeZonesGet } from "@/app/api/admin/safe-zones/route";
+import { PATCH as adminSafeZonePatch } from "@/app/api/admin/safe-zones/[id]/route";
+import {
+  GET as volunteerApplicationGet,
+  POST as volunteerApplicationPost,
+} from "@/app/api/community/volunteer/route";
+import {
+  GET as adminVolunteersGet,
+  PATCH as adminVolunteerPatch,
+} from "@/app/api/admin/volunteers/route";
+import {
+  GET as adminCommunityActivitiesGet,
+  POST as adminCommunityActivitiesPost,
+} from "@/app/api/admin/community/activities/route";
+import { PATCH as adminCommunityActivityPatch } from "@/app/api/admin/community/activities/[id]/route";
+import { PATCH as adminCommunityParticipantPatch } from "@/app/api/admin/community/participants/[id]/route";
+import { GET as communityActivitiesGet } from "@/app/api/community/activities/route";
+import { POST as communityActivityRegistrationPost } from "@/app/api/community/activities/[id]/registration/route";
+import { PATCH as profilePatch } from "@/app/api/user/profile/route";
 
 const DEMO_PASSWORD = "GuardianDemo2026!";
 const TEST_RUN_TAG = Date.now().toString(36);
@@ -55,6 +79,8 @@ const TEST_RUN_TAG = Date.now().toString(36);
 const createdUserEmails: string[] = [];
 const createdSosIds: string[] = [];
 const createdReportIds: string[] = [];
+const createdSafeZoneIds: string[] = [];
+const createdCommunityActivityIds: string[] = [];
 const createdEvidencePaths: string[] = [];
 
 function extractCookieHeader(res: Response): string {
@@ -93,7 +119,12 @@ async function loginCookie(
 async function registerMember(
   label: string,
   name: string
-): Promise<{ cookie: string; userId: string; email: string; json: any }> {
+): Promise<{
+  cookie: string;
+  userId: string;
+  email: string;
+  json: { user: { id: string; role: string; capabilities: string[] } };
+}> {
   const email = `${label}.${TEST_RUN_TAG}@guardian.local`;
   createdUserEmails.push(email);
   const res = await registerPost(
@@ -291,6 +322,16 @@ afterAll(async () => {
   if (createdReportIds.length > 0) {
     await prisma.incidentReport.deleteMany({
       where: { id: { in: createdReportIds } },
+    });
+  }
+  if (createdSafeZoneIds.length > 0) {
+    await prisma.safeZoneLocation.deleteMany({
+      where: { id: { in: createdSafeZoneIds } },
+    });
+  }
+  if (createdCommunityActivityIds.length > 0) {
+    await prisma.preventionActivity.deleteMany({
+      where: { id: { in: createdCommunityActivityIds } },
     });
   }
   if (createdUserEmails.length > 0) {
@@ -1250,10 +1291,24 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     );
     expect(queue.status).toBe(200);
     const queueJson = (await queue.json()) as {
-      cases: { id: string; reporter: { id: string } }[];
+      cases: { id: string; reporter: { id: string }; isSyntheticDemo: boolean }[];
     };
     expect(queueJson.cases.find((c) => c.id === reportId)?.reporter.id).toBe(
       "REDACTED"
+    );
+
+    // Insights staff scope must mirror the case queue, not a narrower slice.
+    const handlerInsights = await insightsGet(
+      jsonReq("http://localhost/api/insights", "GET", undefined, handlerCookie)
+    );
+    expect(handlerInsights.status).toBe(200);
+    const handlerInsightsJson = (await handlerInsights.json()) as {
+      detailedAccess: boolean;
+      totals: { reportsCount: number | null };
+    };
+    expect(handlerInsightsJson.detailedAccess).toBe(true);
+    expect(handlerInsightsJson.totals.reportsCount).toBe(
+      queueJson.cases.filter((c) => !c.isSyntheticDemo).length
     );
 
     const internalNote = await casePatch(
@@ -1329,12 +1384,35 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     ]);
     expect(direct.similarityClusters.length).toBeGreaterThanOrEqual(1);
 
-    const insights = await insightsGet();
+    const publicInsights = await insightsGet(
+      jsonReq("http://localhost/api/insights", "GET")
+    );
+    expect(publicInsights.status).toBe(200);
+    const publicJson = (await publicInsights.json()) as {
+      detailedAccess: boolean;
+      minimumAggregateSize: number;
+      totals: { reportsCount: number | null };
+      recurringCategories: { count: number }[];
+    };
+    expect(publicJson.detailedAccess).toBe(false);
+    expect(publicJson.totals.reportsCount).toBeNull();
+    expect(
+      publicJson.recurringCategories.every(
+        (category) => category.count >= publicJson.minimumAggregateSize
+      )
+    ).toBe(true);
+
+    const superAdminCookie = await loginCookie("superadmin@guardian.local");
+    const insights = await insightsGet(
+      jsonReq("http://localhost/api/insights", "GET", undefined, superAdminCookie)
+    );
     expect(insights.status).toBe(200);
     const insightsJson = (await insights.json()) as {
       disclosure: string;
-      totals: { syntheticDemoCount: number };
+      detailedAccess: boolean;
+      totals: { syntheticDemoCount: number | null };
     };
+    expect(insightsJson.detailedAccess).toBe(true);
     expect(insightsJson.totals.syntheticDemoCount).toBeGreaterThanOrEqual(6);
   });
 
@@ -1412,6 +1490,14 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
       })
     );
     expect(k1).toBe(k2);
+
+    // X-Real-IP is equally spoofable and must not rotate the direct-client key.
+    const k3 = getRateLimitClientKey(
+      new Request("http://localhost/api/auth/register", {
+        headers: { "x-real-ip": "1.1.1.1", "user-agent": "UA-A" },
+      })
+    );
+    expect(k1).toBe(k3);
 
     // Malformed JSON is a clean 400, not a 500.
     const userCookie = await loginCookie("user@guardian.local");
@@ -1567,7 +1653,139 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     expect(meJson.user.browserNotificationsEnabled).toBe(true);
   });
 
-  it("12. EN/ID dictionaries keep structural parity, including the new membership copy", () => {
+  it("12. Recovery entries remain private to their owner and can be deleted", async () => {
+    const owner = await registerMember("recovery.owner", "Recovery Owner");
+    const other = await registerMember("recovery.other", "Other Member");
+    const createRes = await recoveryEntriesPost(
+      jsonReq(
+        "http://localhost/api/recovery/entries",
+        "POST",
+        { mood: "HARD", journal: "A private reflection for today." },
+        owner.cookie
+      )
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      entry: { id: string; journal: string };
+    };
+    expect(created.entry.journal).toBe("A private reflection for today.");
+
+    const otherRes = await recoveryEntriesGet(
+      jsonReq(
+        "http://localhost/api/recovery/entries",
+        "GET",
+        undefined,
+        other.cookie
+      )
+    );
+    expect(otherRes.status).toBe(200);
+    expect(((await otherRes.json()) as { entries: unknown[] }).entries).toHaveLength(0);
+
+    const deniedDelete = await recoveryEntriesDelete(
+      jsonReq(
+        "http://localhost/api/recovery/entries",
+        "DELETE",
+        { id: created.entry.id },
+        other.cookie
+      )
+    );
+    expect(deniedDelete.status).toBe(404);
+
+    const ownerDelete = await recoveryEntriesDelete(
+      jsonReq(
+        "http://localhost/api/recovery/entries",
+        "DELETE",
+        { id: created.entry.id },
+        owner.cookie
+      )
+    );
+    expect(ownerDelete.status).toBe(200);
+  });
+
+  it("13. Third-party reports require scoped human safety review before contact approval", async () => {
+    const reporter = await registerMember("witness.reporter", "Witness Reporter");
+    const handlerCookie = await loginCookie("handler@guardian.local");
+    const reportRes = await reportsPost(
+      jsonReq(
+        "http://localhost/api/reports",
+        "POST",
+        {
+          category: "VERBAL",
+          classificationType: "UNCLASSIFIED",
+          reporterRelationship: "WITNESS",
+          description:
+            "I witnessed repeated verbal intimidation near the public study area.",
+          approxTime: "Afternoons this week",
+          approxLocation: "Shared study area",
+          areaCluster: "General Community Area",
+          confidentialityMode: "CONFIDENTIAL_IDENTIFIED",
+          acknowledgedPrivacyDisclosure: true,
+        },
+        reporter.cookie
+      )
+    );
+    expect(reportRes.status).toBe(201);
+    const reportJson = (await reportRes.json()) as {
+      report: { id: string };
+    };
+    createdReportIds.push(reportJson.report.id);
+
+    const invalidApproval = await saveSafetyReview(
+      jsonReq(
+        `http://localhost/api/cases/${reportJson.report.id}/safety-review`,
+        "PUT",
+        {
+          decision: "SAFE_TO_CONTACT",
+          riskFactors: ["UNSAFE_CHANNEL"],
+          safeContactChannel: "NONE",
+          safeContactWindow: "",
+          rationale: "No safe channel has been established.",
+          followUpPlan: "",
+        },
+        handlerCookie
+      ),
+      { params: Promise.resolve({ id: reportJson.report.id }) }
+    );
+    expect(invalidApproval.status).toBe(400);
+
+    const saved = await saveSafetyReview(
+      jsonReq(
+        `http://localhost/api/cases/${reportJson.report.id}/safety-review`,
+        "PUT",
+        {
+          decision: "SAFE_TO_CONTACT",
+          riskFactors: [],
+          safeContactChannel: "PHONE",
+          safeContactWindow: "Only after 6pm",
+          rationale: "The affected person confirmed this contact method is safe.",
+          followUpPlan: "Ask before sharing details.",
+        },
+        handlerCookie
+      ),
+      { params: Promise.resolve({ id: reportJson.report.id }) }
+    );
+    expect(saved.status).toBe(200);
+    const savedJson = (await saved.json()) as {
+      review: { reviewerId: string; decision: string };
+    };
+    expect(savedJson.review.decision).toBe("SAFE_TO_CONTACT");
+    expect(savedJson.review.reviewerId).toBeTruthy();
+
+    const anonymousAttempt = await saveSafetyReview(
+      jsonReq(
+        `http://localhost/api/cases/${reportJson.report.id}/safety-review`,
+        "PUT",
+        {
+          decision: "DEFER_CONTACT",
+          rationale: "Follow-up is required before any contact.",
+        }
+      ),
+      { params: Promise.resolve({ id: reportJson.report.id }) }
+    );
+    expect(anonymousAttempt.status).toBe(401);
+  });
+
+  it("14. EN/ID dictionaries keep structural parity, including the new membership copy", () => {
     function assertParity(a: unknown, b: unknown, keyPath = "root") {
       expect(typeof b, `Type mismatch at ${keyPath}`).toBe(typeof a);
       if (typeof a === "string") {
@@ -1611,5 +1829,394 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     expect(
       formatTemplate(DICTIONARIES.id.sos.acceptedBanner, { name: "Rina" })
     ).toContain("Rina");
+  });
+
+  it("14. Safe Zone listings stay hidden until an administrator verifies their source", async () => {
+    const member = await registerMember("safe-zone.member", "Safe Zone Member");
+    const unauthorizedQueue = await adminSafeZonesGet(
+      jsonReq("http://localhost/api/admin/safe-zones", "GET", undefined, member.cookie)
+    );
+    expect(unauthorizedQueue.status).toBe(403);
+
+    const unauthorizedSubmit = await safeZonesPost(
+      jsonReq("http://localhost/api/safe-zones", "POST", {
+        name: "Community Health Center",
+        category: "HEALTHCARE",
+        address: "Central District",
+        sourceName: "Official directory",
+        sourceUrl: "https://example.org/facilities",
+      })
+    );
+    expect(unauthorizedSubmit.status).toBe(401);
+
+    const submitted = await safeZonesPost(
+      jsonReq(
+        "http://localhost/api/safe-zones",
+        "POST",
+        {
+          name: "Community Health Center",
+          category: "HEALTHCARE",
+          address: "Central District",
+          sourceName: "Official directory",
+          sourceUrl: "https://example.org/facilities",
+        },
+        member.cookie
+      )
+    );
+    expect(submitted.status).toBe(201);
+    const submittedJson = (await submitted.json()) as {
+      location: { id: string; status: string };
+    };
+    createdSafeZoneIds.push(submittedJson.location.id);
+    expect(submittedJson.location.status).toBe("PENDING");
+
+    const publicBeforeReview = await safeZonesGet();
+    const beforeJson = (await publicBeforeReview.json()) as {
+      locations: { id: string }[];
+    };
+    expect(beforeJson.locations.some((item) => item.id === submittedJson.location.id)).toBe(false);
+
+    const adminCookie = await loginCookie("admin@guardian.local");
+    const approved = await adminSafeZonePatch(
+      jsonReq(
+        `http://localhost/api/admin/safe-zones/${submittedJson.location.id}`,
+        "PATCH",
+        { decision: "VERIFIED", reviewNote: "Matched to the cited official directory." },
+        adminCookie
+      ),
+      { params: Promise.resolve({ id: submittedJson.location.id }) }
+    );
+    expect(approved.status).toBe(200);
+
+    const publicAfterReview = await safeZonesGet();
+    const afterJson = (await publicAfterReview.json()) as {
+      locations: { id: string; lastVerifiedAt: string | null }[];
+    };
+    const visible = afterJson.locations.find((item) => item.id === submittedJson.location.id);
+    expect(visible?.lastVerifiedAt).toBeTruthy();
+
+    const changed = await adminSafeZonePatch(
+      jsonReq(
+        `http://localhost/api/admin/safe-zones/${submittedJson.location.id}`,
+        "PATCH",
+        { address: "Updated Central District", reviewNote: "Address needs a fresh source check." },
+        adminCookie
+      ),
+      { params: Promise.resolve({ id: submittedJson.location.id }) }
+    );
+    expect(changed.status).toBe(200);
+    const changedJson = (await changed.json()) as {
+      location: { status: string; lastVerifiedAt: string | null };
+    };
+    expect(changedJson.location.status).toBe("PENDING");
+    expect(changedJson.location.lastVerifiedAt).toBeNull();
+  });
+
+  it("15. Prevention volunteer approval is separate from responder permissions", async () => {
+    const applicant = await registerMember("volunteer.applicant", "Volunteer Applicant");
+    const deniedQueue = await adminVolunteersGet(
+      jsonReq("http://localhost/api/admin/volunteers", "GET", undefined, applicant.cookie)
+    );
+    expect(deniedQueue.status).toBe(403);
+
+    const submitted = await volunteerApplicationPost(
+      jsonReq(
+        "http://localhost/api/community/volunteer",
+        "POST",
+        {
+          motivation: "I would like to help prepare peer education materials.",
+          privacyAcknowledged: true,
+        },
+        applicant.cookie
+      )
+    );
+    expect(submitted.status).toBe(201);
+    const submittedJson = (await submitted.json()) as {
+      application: { id: string; status: string };
+    };
+    expect(submittedJson.application.status).toBe("PENDING");
+
+    const adminCookie = await loginCookie("admin@guardian.local");
+    const reviewed = await adminVolunteerPatch(
+      jsonReq(
+        "http://localhost/api/admin/volunteers",
+        "PATCH",
+        {
+          id: submittedJson.application.id,
+          decision: "APPROVED",
+          reviewNote: "Approved for prevention education participation.",
+        },
+        adminCookie
+      )
+    );
+    expect(reviewed.status).toBe(200);
+
+    const ownStatus = await volunteerApplicationGet(
+      jsonReq("http://localhost/api/community/volunteer", "GET", undefined, applicant.cookie)
+    );
+    const ownJson = (await ownStatus.json()) as {
+      application: { status: string };
+    };
+    expect(ownJson.application.status).toBe("APPROVED");
+    expect(applicant.json.user.role).toBe("MEMBER");
+    expect(applicant.json.user.capabilities).not.toContain("VERIFIED_RESPONDER");
+  });
+
+  it("16. Community activities require approved volunteers and admin-verified attendance", async () => {
+    const applicant = await registerMember("activity.volunteer", "Activity Volunteer");
+    const outsider = await registerMember("activity.outsider", "Activity Outsider");
+    const pendingApplication = await volunteerApplicationPost(
+      jsonReq(
+        "http://localhost/api/community/volunteer",
+        "POST",
+        {
+          motivation: "I want to support community prevention education.",
+          privacyAcknowledged: true,
+        },
+        applicant.cookie
+      )
+    );
+    expect(pendingApplication.status).toBe(201);
+    const pendingJson = (await pendingApplication.json()) as {
+      application: { id: string };
+    };
+
+    const adminCookie = await loginCookie("admin@guardian.local");
+    const forbiddenQueue = await adminCommunityActivitiesGet(
+      jsonReq("http://localhost/api/admin/community/activities", "GET", undefined, applicant.cookie)
+    );
+    expect(forbiddenQueue.status).toBe(403);
+
+    const startsAt = new Date(Date.now() + 24 * 60 * 60_000);
+    const endsAt = new Date(startsAt.getTime() + 60 * 60_000);
+    const created = await adminCommunityActivitiesPost(
+      jsonReq(
+        "http://localhost/api/admin/community/activities",
+        "POST",
+        {
+          title: "Community prevention workshop",
+          description: "A practical session about safe peer support and prevention.",
+          format: "ONLINE",
+          location: "Video meeting",
+          startsAt: startsAt.toISOString(),
+          endsAt: endsAt.toISOString(),
+          status: "PUBLISHED",
+        },
+        adminCookie
+      )
+    );
+    expect(created.status).toBe(201);
+    const createdJson = (await created.json()) as { activity: { id: string } };
+    createdCommunityActivityIds.push(createdJson.activity.id);
+
+    const blockedRegistration = await communityActivityRegistrationPost(
+      jsonReq(
+        `http://localhost/api/community/activities/${createdJson.activity.id}/registration`,
+        "POST",
+        { action: "REGISTER" },
+        applicant.cookie
+      ),
+      { params: Promise.resolve({ id: createdJson.activity.id }) }
+    );
+    expect(blockedRegistration.status).toBe(403);
+
+    const approved = await adminVolunteerPatch(
+      jsonReq(
+        "http://localhost/api/admin/volunteers",
+        "PATCH",
+        { id: pendingJson.application.id, decision: "APPROVED" },
+        adminCookie
+      )
+    );
+    expect(approved.status).toBe(200);
+    const registered = await communityActivityRegistrationPost(
+      jsonReq(
+        `http://localhost/api/community/activities/${createdJson.activity.id}/registration`,
+        "POST",
+        { action: "REGISTER" },
+        applicant.cookie
+      ),
+      { params: Promise.resolve({ id: createdJson.activity.id }) }
+    );
+    expect(registered.status).toBe(201);
+    const registeredJson = (await registered.json()) as {
+      participation: { id: string; status: string };
+    };
+    expect(registeredJson.participation.status).toBe("REGISTERED");
+    const duplicateRegistration = await communityActivityRegistrationPost(
+      jsonReq(
+        `http://localhost/api/community/activities/${createdJson.activity.id}/registration`,
+        "POST",
+        { action: "REGISTER" },
+        applicant.cookie
+      ),
+      { params: Promise.resolve({ id: createdJson.activity.id }) }
+    );
+    expect(duplicateRegistration.status).toBe(409);
+
+    const publicListing = await communityActivitiesGet(
+      jsonReq("http://localhost/api/community/activities", "GET")
+    );
+    const publicJson = (await publicListing.json()) as {
+      activities: { id: string }[];
+      myParticipations: Record<string, unknown>;
+    };
+    expect(publicJson.activities.map((activity) => activity.id)).toContain(createdJson.activity.id);
+    expect(JSON.stringify(publicJson)).not.toContain(applicant.email);
+    expect(publicJson.myParticipations).toEqual({});
+
+    const cancelled = await communityActivityRegistrationPost(
+      jsonReq(
+        `http://localhost/api/community/activities/${createdJson.activity.id}/registration`,
+        "POST",
+        { action: "CANCEL" },
+        applicant.cookie
+      ),
+      { params: Promise.resolve({ id: createdJson.activity.id }) }
+    );
+    expect(cancelled.status).toBe(200);
+    const reRegistered = await communityActivityRegistrationPost(
+      jsonReq(
+        `http://localhost/api/community/activities/${createdJson.activity.id}/registration`,
+        "POST",
+        { action: "REGISTER" },
+        applicant.cookie
+      ),
+      { params: Promise.resolve({ id: createdJson.activity.id }) }
+    );
+    expect(reRegistered.status).toBe(200);
+
+    const reRegisteredJson = (await reRegistered.json()) as {
+      participation: { id: string; status: string };
+    };
+    const earlyVerification = await adminCommunityParticipantPatch(
+      jsonReq(
+        `http://localhost/api/admin/community/participants/${reRegisteredJson.participation.id}`,
+        "PATCH",
+        { status: "VERIFIED" },
+        adminCookie
+      ),
+      { params: Promise.resolve({ id: reRegisteredJson.participation.id }) }
+    );
+    expect(earlyVerification.status).toBe(409);
+    const deniedVerification = await adminCommunityParticipantPatch(
+      jsonReq(
+        `http://localhost/api/admin/community/participants/${reRegisteredJson.participation.id}`,
+        "PATCH",
+        { status: "VERIFIED" },
+        applicant.cookie
+      ),
+      { params: Promise.resolve({ id: reRegisteredJson.participation.id }) }
+    );
+    expect(deniedVerification.status).toBe(403);
+
+    const pastStart = new Date(Date.now() - 2 * 60 * 60_000);
+    const pastEnd = new Date(Date.now() - 60 * 60_000);
+    const completed = await adminCommunityActivityPatch(
+      jsonReq(
+        `http://localhost/api/admin/community/activities/${createdJson.activity.id}`,
+        "PATCH",
+        {
+          title: "Community prevention workshop",
+          description: "A practical session about safe peer support and prevention.",
+          format: "ONLINE",
+          location: "Video meeting",
+          startsAt: pastStart.toISOString(),
+          endsAt: pastEnd.toISOString(),
+          status: "COMPLETED",
+        },
+        adminCookie
+      ),
+      { params: Promise.resolve({ id: createdJson.activity.id }) }
+    );
+    expect(completed.status).toBe(200);
+    const verified = await adminCommunityParticipantPatch(
+      jsonReq(
+        `http://localhost/api/admin/community/participants/${reRegisteredJson.participation.id}`,
+        "PATCH",
+        { status: "VERIFIED" },
+        adminCookie
+      ),
+      { params: Promise.resolve({ id: reRegisteredJson.participation.id }) }
+    );
+    expect(verified.status).toBe(200);
+
+    const ownHistory = await communityActivitiesGet(
+      jsonReq("http://localhost/api/community/activities", "GET", undefined, applicant.cookie)
+    );
+    const ownHistoryJson = (await ownHistory.json()) as {
+      myContributions: { activity: { title: string } }[];
+    };
+    expect(ownHistoryJson.myContributions).toHaveLength(1);
+    expect(ownHistoryJson.myContributions[0].activity.title).toBe("Community prevention workshop");
+    const outsiderHistory = await communityActivitiesGet(
+      jsonReq("http://localhost/api/community/activities", "GET", undefined, outsider.cookie)
+    );
+    const outsiderHistoryJson = (await outsiderHistory.json()) as { myContributions: unknown[] };
+    expect(outsiderHistoryJson.myContributions).toHaveLength(0);
+    const adminQueue = await adminCommunityActivitiesGet(
+      jsonReq("http://localhost/api/admin/community/activities", "GET", undefined, adminCookie)
+    );
+    expect(adminQueue.status).toBe(200);
+  });
+
+  it("17. Anonymous reporting creates no reporter identity and remains visible to scoped staff", async () => {
+    const submitted = await reportsPost(
+      jsonReq("http://localhost/api/reports", "POST", {
+        category: "VERBAL",
+        classificationType: "UNCLASSIFIED",
+        reporterRelationship: "WITNESS",
+        description: "I witnessed repeated intimidation in a shared public study area.",
+        approxTime: "Afternoons this week",
+        approxLocation: "Shared study area",
+        areaCluster: "General Community Area",
+        confidentialityMode: "ANONYMOUS",
+        acknowledgedPrivacyDisclosure: true,
+      })
+    );
+    expect(submitted.status).toBe(201);
+    const responseJson = (await submitted.json()) as {
+      report: { trackingCode: string; confidentialityMode: string };
+    };
+    expect(responseJson.report.confidentialityMode).toBe("ANONYMOUS");
+    const stored = await prisma.incidentReport.findUniqueOrThrow({
+      where: { trackingCode: responseJson.report.trackingCode },
+    });
+    createdReportIds.push(stored.id);
+    expect(stored.reporterId).toBeNull();
+    expect(stored.institutionScope).toBe("GENERAL_COMMUNITY");
+
+    const handlerCookie = await loginCookie("handler@guardian.local");
+    const queue = await casesGet(
+      jsonReq("http://localhost/api/cases", "GET", undefined, handlerCookie)
+    );
+    const queueJson = (await queue.json()) as {
+      cases: { id: string; reporter: unknown }[];
+    };
+    expect(queueJson.cases.find((item) => item.id === stored.id)?.reporter).toBeNull();
+  });
+
+  it("18. Members can update their own display name without changing account privileges", async () => {
+    const member = await registerMember("profile.owner", "Profile Owner");
+    const unauthorized = await profilePatch(
+      jsonReq("http://localhost/api/user/profile", "PATCH", { name: "New Display Name" })
+    );
+    expect(unauthorized.status).toBe(401);
+
+    const updated = await profilePatch(
+      jsonReq(
+        "http://localhost/api/user/profile",
+        "PATCH",
+        { name: "Updated Display Name" },
+        member.cookie
+      )
+    );
+    expect(updated.status).toBe(200);
+    const updatedJson = (await updated.json()) as {
+      user: { id: string; name: string };
+    };
+    expect(updatedJson.user.id).toBe(member.userId);
+    expect(updatedJson.user.name).toBe("Updated Display Name");
+    expect(member.json.user.role).toBe("MEMBER");
   });
 });

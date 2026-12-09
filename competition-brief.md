@@ -3,7 +3,7 @@
 > **Phase:** 1 — Competition Analysis (`DONE` — gate terpenuhi 2026-12-06)  
 > **Primary Source:** `Guidebook - IT Competition 2026.pdf` (PDF pp. 1–29; halaman tercetak `01`–`27` pada PDF pp. 2–28)  
 > **Last Updated:** 2026-12-06  
-> **Status:** `DONE` (risiko operasional Batch 2, live deployment, CP clarification, dan penguasaan kode tim dipindahkan ke pelacakan aktif di `ARENA_STATE.md`)
+> **Status:** `DONE` (risiko operasional Batch 2, live deployment, CP clarification, dan penguasaan kode tim dipindahkan ke catatan operasional internal tim)
 
 ---
 

@@ -20,8 +20,8 @@ export const registerSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().trim().email(),
-  password: z.string().min(1),
+  email: z.string().trim().email().max(120),
+  password: z.string().min(1).max(200),
 });
 
 export const createSosSchema = z.object({
@@ -68,14 +68,10 @@ export const responderAvailabilitySchema = z.object({
  */
 export const responderApplySchema = z.object({
   ethicsAccepted: z.literal(true, {
-    errorMap: () => ({
-      message: "You must accept the GUARDIAN responder code of ethics.",
-    }),
+    message: "You must accept the GUARDIAN responder code of ethics.",
   }),
   safetyProtocolAccepted: z.literal(true, {
-    errorMap: () => ({
-      message: "You must accept the responder safety protocol.",
-    }),
+    message: "You must accept the responder safety protocol.",
   }),
   baseLat: z.number().min(-90).max(90),
   baseLng: z.number().min(-180).max(180),
@@ -94,6 +90,9 @@ const classValues = CLASSIFICATION_TYPES.map((c) => c.value) as [string, ...stri
 export const createReportSchema = z.object({
   category: z.enum(categoryValues),
   classificationType: z.enum(classValues).default("UNCLASSIFIED"),
+  reporterRelationship: z
+    .enum(["SELF", "WITNESS", "FAMILY", "OTHER"])
+    .default("SELF"),
   description: z.string().trim().min(15, "Please provide at least 15 characters describing what happened").max(3000),
   approxTime: z.string().trim().min(2, "Approximate time is required").max(120),
   approxLocation: z.string().trim().min(2, "Approximate location is required").max(180),
@@ -101,13 +100,49 @@ export const createReportSchema = z.object({
   isOngoing: z.boolean().default(false),
   needsImmediateHelp: z.boolean().default(false),
   confidentialityMode: z
-    .enum(["CONFIDENTIAL_IDENTIFIED", "CONFIDENTIAL_MINIMAL"])
+    .enum(["CONFIDENTIAL_IDENTIFIED", "CONFIDENTIAL_MINIMAL", "ANONYMOUS"])
     .default("CONFIDENTIAL_IDENTIFIED"),
   evidenceNote: z.string().trim().max(500).optional(),
   acknowledgedPrivacyDisclosure: z.literal(true, {
-    errorMap: () => ({ message: "Please review and acknowledge how your report is shared." }),
+    message: "Please review and acknowledge how your report is shared.",
   }),
 });
+
+export const victimSafetyReviewSchema = z
+  .object({
+    decision: z.enum([
+      "SAFE_TO_CONTACT",
+      "DEFER_CONTACT",
+      "CONTACT_REQUIRES_ADDITIONAL_ASSESSMENT",
+    ]),
+    riskFactors: z
+      .array(
+        z.enum([
+          "RETALIATION",
+          "DEVICE_MONITORING",
+          "PERPETRATOR_CONTROL",
+          "UNSAFE_CHANNEL",
+          "HOUSEHOLD_RISK",
+          "AGE_OR_VULNERABILITY",
+        ])
+      )
+      .max(6)
+      .default([]),
+    safeContactChannel: z.enum(["NONE", "PHONE", "TEXT", "IN_PERSON", "OTHER"]),
+    safeContactWindow: z.string().trim().max(160).default(""),
+    rationale: z.string().trim().min(10).max(1500),
+    followUpPlan: z.string().trim().max(1000).default(""),
+  })
+  .refine(
+    (value) =>
+      value.decision !== "SAFE_TO_CONTACT" ||
+      (value.safeContactChannel !== "NONE" &&
+        value.safeContactWindow.length >= 3),
+    {
+      message:
+        "A safe contact channel and time must be recorded before approving contact.",
+    }
+  );
 
 export const updateCaseSchema = z.object({
   caseStatus: z.enum(CASE_STATUSES).optional(),

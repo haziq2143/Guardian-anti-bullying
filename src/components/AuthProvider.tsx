@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import type { MemberCapability, UserRole } from "@/lib/constants";
-import type { Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n/types";
 
 export interface ClientUser {
   id: string;

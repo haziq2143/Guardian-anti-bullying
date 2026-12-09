@@ -1,12 +1,9 @@
-import fs from "fs/promises";
-import path from "path";
 import { NextResponse } from "next/server";
 import { canManageCases, getSessionUserFromRequest } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { canStaffAccessScope } from "@/lib/scope";
-
-const EVIDENCE_DIR = path.resolve(process.cwd(), "storage", "evidence");
+import { readEvidence } from "@/lib/evidence-storage";
 
 export async function GET(
   req: Request,
@@ -45,15 +42,15 @@ export async function GET(
     );
   }
 
-  const safeBasename = path.basename(report.evidenceStoredName);
-  const filePath = path.resolve(EVIDENCE_DIR, safeBasename);
-
-  if (!filePath.startsWith(EVIDENCE_DIR)) {
-    return NextResponse.json({ error: "Invalid file path." }, { status: 400 });
-  }
-
   try {
-    const fileBuffer = await fs.readFile(filePath);
+    const fileBuffer = await readEvidence(report.evidenceStoredName);
+    if (!fileBuffer) {
+      return NextResponse.json(
+        { error: "Evidence file is unavailable in storage." },
+        { status: 404 }
+      );
+    }
+
     await logAudit({
       actorId: user.id,
       action: "EVIDENCE_DOWNLOADED",
@@ -67,7 +64,7 @@ export async function GET(
       "_"
     );
 
-    return new NextResponse(fileBuffer, {
+    return new NextResponse(new Uint8Array(fileBuffer), {
       status: 200,
       headers: {
         "Content-Type": report.evidenceMimeType ?? "application/octet-stream",
@@ -78,7 +75,7 @@ export async function GET(
     });
   } catch {
     return NextResponse.json(
-      { error: "Evidence file is unavailable on disk." },
+      { error: "Evidence file is unavailable in storage." },
       { status: 404 }
     );
   }

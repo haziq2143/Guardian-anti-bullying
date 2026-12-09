@@ -8,7 +8,6 @@ import {
   Download,
   FileWarning,
   Info,
-  Lock,
   Upload,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -48,14 +47,17 @@ export default function SafeReportPage() {
   const [category, setCategory] = useState("VERBAL");
   const [classificationType, setClassificationType] =
     useState("REPEATED_BULLYING");
+  const [reporterRelationship, setReporterRelationship] = useState<
+    "SELF" | "WITNESS" | "FAMILY" | "OTHER"
+  >("SELF");
   const [areaCluster, setAreaCluster] = useState<string>(AREA_CLUSTERS[0]);
   const [approxTime, setApproxTime] = useState("");
   const [approxLocation, setApproxLocation] = useState("");
   const [description, setDescription] = useState("");
   const [evidenceNote, setEvidenceNote] = useState("");
   const [confidentialityMode, setConfidentialityMode] = useState<
-    "CONFIDENTIAL_IDENTIFIED" | "CONFIDENTIAL_MINIMAL"
-  >("CONFIDENTIAL_IDENTIFIED");
+    "CONFIDENTIAL_IDENTIFIED" | "CONFIDENTIAL_MINIMAL" | "ANONYMOUS"
+  >("ANONYMOUS");
   const [isOngoing, setIsOngoing] = useState(false);
   const [needsImmediateHelp, setNeedsImmediateHelp] = useState(false);
   const [acknowledgedPrivacyDisclosure, setAcknowledgedPrivacyDisclosure] =
@@ -64,6 +66,7 @@ export default function SafeReportPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successCode, setSuccessCode] = useState<string | null>(null);
+  const [anonymousSubmitted, setAnonymousSubmitted] = useState(false);
 
   const loadReports = useCallback(async () => {
     if (!user) return;
@@ -83,6 +86,7 @@ export default function SafeReportPage() {
     setBusy(true);
     setError(null);
     setSuccessCode(null);
+    setAnonymousSubmitted(false);
 
     try {
       const formData = new FormData();
@@ -91,6 +95,7 @@ export default function SafeReportPage() {
         JSON.stringify({
           category,
           classificationType,
+          reporterRelationship,
           areaCluster,
           approxTime,
           approxLocation,
@@ -121,6 +126,7 @@ export default function SafeReportPage() {
 
       const code = data.report?.trackingCode ?? "SUBMITTED";
       setSuccessCode(code);
+      setAnonymousSubmitted(confidentialityMode === "ANONYMOUS");
       notify(`${t.report.successPrefix} ${code}`, "success");
       setDescription("");
       setApproxTime("");
@@ -129,7 +135,9 @@ export default function SafeReportPage() {
       setFile(null);
       setAcknowledgedPrivacyDisclosure(false);
       setStep(1);
-      await loadReports();
+      if (user && confidentialityMode !== "ANONYMOUS") {
+        await loadReports();
+      }
     } catch {
       setError(t.common.networkError);
     } finally {
@@ -141,45 +149,15 @@ export default function SafeReportPage() {
     return <PageSkeleton title={t.common.loadingWorkspace} cards={2} />;
   }
 
-  if (!user) {
-    return (
-      <div className="mx-auto max-w-xl px-4 py-12 text-center">
-        <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-          <Lock className="mx-auto h-9 w-9 text-teal-800" />
-          <h1 className="mt-3 text-lg font-bold text-slate-900">
-            {t.report.signInTitle}
-          </h1>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-            {t.report.signInDesc}
-          </p>
-          <div className="mt-5 flex justify-center gap-3">
-            <Link
-              href="/login"
-              className="rounded-xl bg-teal-800 px-5 py-2.5 text-xs font-semibold text-white"
-            >
-              {t.nav.signIn}
-            </Link>
-            <Link
-              href="/register"
-              className="rounded-xl border border-slate-300 px-5 py-2.5 text-xs font-semibold text-slate-700"
-            >
-              {t.nav.createAccount}
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <PageTransition className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
-      <div className="g-page-head">
-        <div className="max-w-2xl space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-900">
+      <div className="g-page-head g-page-head--sky">
+        <div className="max-w-2xl space-y-2">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-white/70 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-teal-900">
             <FileWarning className="h-3.5 w-3.5" />
             {t.report.badge}
           </div>
-          <h1 className="text-2xl font-extrabold text-slate-900">
+          <h1 className="font-display text-3xl font-semibold text-slate-900 sm:text-4xl">
             {t.report.title}
           </h1>
           <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
@@ -207,13 +185,20 @@ export default function SafeReportPage() {
         </div>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-12">
+      {!user && (
+        <aside className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950">
+          {t.report.guestReportNotice}{" "}
+          <Link href="/login" className="font-bold underline">{t.nav.signIn}</Link>
+        </aside>
+      )}
+
+      <div className="grid items-start gap-8 lg:grid-cols-12">
         <form
           onSubmit={handleSubmit}
-          className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7"
+          className="g-card space-y-5 p-5 sm:p-6 lg:col-span-7"
         >
           <div className="space-y-3 border-b border-slate-100 pb-4">
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 className="font-display text-xl font-semibold text-slate-900">
               {t.report.formTitle}
             </h2>
             <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
@@ -258,12 +243,15 @@ export default function SafeReportPage() {
             </div>
           )}
           {successCode && (
-            <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-semibold text-teal-900">
+            <div role="status" className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-semibold text-teal-900">
+              <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               {t.report.successPrefix}{" "}
               <code className="rounded bg-white px-2 py-0.5 font-mono font-bold">
                 {successCode}
               </code>
+              </div>
+              {anonymousSubmitted && <p className="mt-2 leading-5">{t.report.successAnonymous}</p>}
             </div>
           )}
 
@@ -319,6 +307,44 @@ export default function SafeReportPage() {
                     ))}
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {locale === "id"
+                      ? "Hubungan pelapor dengan insiden"
+                      : "Your relationship to the incident"}
+                  </label>
+                  <select
+                    value={reporterRelationship}
+                    onChange={(e) =>
+                      setReporterRelationship(
+                        e.target.value as typeof reporterRelationship
+                      )
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs"
+                  >
+                    <option value="SELF">
+                      {locale === "id" ? "Saya yang mengalami" : "I experienced it"}
+                    </option>
+                    <option value="WITNESS">
+                      {locale === "id" ? "Saya menyaksikan langsung" : "I witnessed it directly"}
+                    </option>
+                    <option value="FAMILY">
+                      {locale === "id" ? "Saya anggota keluarga / pendukung" : "I am family / a supporter"}
+                    </option>
+                    <option value="OTHER">
+                      {locale === "id" ? "Saya mengetahui dari sumber lain" : "I heard about it from another source"}
+                    </option>
+                  </select>
+                </div>
+
+                {reporterRelationship !== "SELF" && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950">
+                    {locale === "id"
+                      ? "Kamu dapat mengirim laporan pihak ketiga tanpa persetujuan korban. Mengirim laporan tidak otomatis menghubungi korban; keputusan kontak harus melalui penilaian keselamatan oleh petugas berwenang."
+                      : "You can submit a third-party report without the affected person's consent. Submission does not contact them; any contact decision requires a safety assessment by an authorized human reviewer."}
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
@@ -496,7 +522,8 @@ export default function SafeReportPage() {
                   {t.report.sec3Title}
                 </p>
 
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className={`grid gap-2 ${user ? "sm:grid-cols-3" : "sm:grid-cols-1"}`}>
+                  {user && (
                   <button
                     type="button"
                     onClick={() =>
@@ -515,6 +542,8 @@ export default function SafeReportPage() {
                       {t.report.confIdentifiedDesc}
                     </span>
                   </button>
+                  )}
+                  {user && (
                   <button
                     type="button"
                     onClick={() =>
@@ -532,6 +561,19 @@ export default function SafeReportPage() {
                     <span className="mt-0.5 block text-[11px] text-slate-600">
                       {t.report.confMinimalDesc}
                     </span>
+                  </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setConfidentialityMode("ANONYMOUS")}
+                    className={`rounded-2xl border p-3.5 text-left text-xs transition ${
+                      confidentialityMode === "ANONYMOUS"
+                        ? "border-teal-700 bg-teal-50/70 ring-1 ring-teal-200"
+                        : "border-slate-200 bg-white hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className="block font-bold text-slate-900">{t.report.anonymousTitle}</span>
+                    <span className="mt-0.5 block text-[11px] text-slate-600">{t.report.anonymousDesc}</span>
                   </button>
                 </div>
 
@@ -597,6 +639,18 @@ export default function SafeReportPage() {
                       classificationType}
                   </p>
                   <p>
+                    <strong>
+                      {locale === "id" ? "Hubungan pelapor" : "Reporter relationship"}:
+                    </strong>{" "}
+                    {reporterRelationship === "SELF"
+                      ? locale === "id" ? "Mengalami sendiri" : "Self"
+                      : reporterRelationship === "WITNESS"
+                      ? locale === "id" ? "Saksi langsung" : "Direct witness"
+                      : reporterRelationship === "FAMILY"
+                      ? locale === "id" ? "Keluarga / pendukung" : "Family / supporter"
+                      : locale === "id" ? "Sumber lain" : "Other source"}
+                  </p>
+                  <p>
                     <strong>{t.report.areaClusterLabel}:</strong>{" "}
                     {t.enums.areaClusters[areaCluster] ?? areaCluster} &bull;{" "}
                     {approxLocation || "—"} ({approxTime || "—"})
@@ -605,7 +659,9 @@ export default function SafeReportPage() {
                     <strong>
                       {locale === "id" ? "Mode Kerahasiaan" : "Confidentiality Mode"}:
                     </strong>{" "}
-                    {confidentialityMode === "CONFIDENTIAL_MINIMAL"
+                    {confidentialityMode === "ANONYMOUS"
+                      ? t.report.anonymousTitle
+                      : confidentialityMode === "CONFIDENTIAL_MINIMAL"
                       ? t.report.confMinimalTitle
                       : t.report.confIdentifiedTitle}
                   </p>
@@ -642,32 +698,31 @@ export default function SafeReportPage() {
         </form>
 
         {/* My Reports Status List */}
-        <section className="space-y-4 lg:col-span-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900">
+        {user ? <section className="space-y-4 lg:col-span-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-semibold text-slate-900">
               {t.report.myReportsTitle} ({reports.length})
             </h2>
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
               <Info className="h-3.5 w-3.5" /> {t.report.privateBadge}
             </span>
           </div>
 
           {reports.length === 0 ? (
-            <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-              <FileWarning className="mx-auto h-8 w-8 text-slate-300" />
-              <p className="mt-2 text-sm font-bold text-slate-800">
+            <div className="g-empty">
+              <span className="g-icon-chip mx-auto">
+                <FileWarning className="h-5 w-5" />
+              </span>
+              <p className="mt-3 text-sm font-bold text-slate-800">
                 {t.report.emptyReportsTitle}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mx-auto mt-1 max-w-xs text-xs text-slate-500">
                 {t.report.emptyReportsDesc}
               </p>
             </div>
           ) : (
             reports.map((r) => (
-              <div
-                key={r.id}
-                className="space-y-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"
-              >
+              <div key={r.id} className="g-card space-y-3 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="rounded-lg bg-teal-50 px-2.5 py-1 font-mono text-xs font-bold text-teal-900">
                     {r.trackingCode}
@@ -713,7 +768,15 @@ export default function SafeReportPage() {
               </div>
             ))
           )}
-        </section>
+        </section> : (
+          <aside className="g-card space-y-3 p-5 lg:col-span-5">
+            <p className="text-sm font-bold text-slate-900">{t.report.anonymousTitle}</p>
+            <p className="text-sm leading-6 text-slate-700">{t.report.anonymousNoFollowUp}</p>
+            <Link href="/login" className="inline-flex min-h-10 items-center rounded-xl border border-teal-700 px-4 py-2 text-sm font-bold text-teal-900 hover:bg-teal-50">
+              {t.nav.signIn}
+            </Link>
+          </aside>
+        )}
       </div>
     </PageTransition>
   );

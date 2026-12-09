@@ -62,12 +62,12 @@ export function MemberResponderStatus() {
   const status = profile?.verificationStatus ?? null;
   const statusClass =
     status === "VERIFIED"
-      ? "border-emerald-300/40 bg-emerald-300/15 text-emerald-100"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
       : status === "PENDING"
-      ? "border-amber-300/40 bg-amber-300/15 text-amber-100"
+      ? "border-amber-200 bg-amber-50 text-amber-900"
       : status === "REJECTED" || status === "SUSPENDED"
-      ? "border-red-300/40 bg-red-300/15 text-red-100"
-      : "border-white/20 bg-white/5 text-emerald-50/60";
+      ? "border-red-200 bg-red-50 text-red-800"
+      : "border-slate-200 bg-white text-slate-600";
 
   const statusLabel =
     status === "VERIFIED"
@@ -117,44 +117,44 @@ export function MemberResponderStatus() {
   };
 
   return (
-    <div className="border border-white/15 bg-white/[0.035]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
-        <span className="g-eyebrow text-[8px] text-emerald-100/45">
+    <div className="rounded-xl border border-slate-200 bg-slate-50">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3.5 py-2.5">
+        <span className="g-eyebrow text-[8px] text-slate-600">
           {t.memberDashboard.membershipLabel}
         </span>
-        <span className="g-eyebrow text-[8px] text-emerald-100/80">
+        <span className="g-eyebrow text-[8px] text-teal-800">
           {t.memberDashboard.membershipValue}
         </span>
       </div>
-      <p className="border-b border-white/10 px-3.5 py-2 text-[10px] leading-relaxed text-emerald-100/50">
+      <p className="border-b border-slate-200 px-3.5 py-2 text-[11px] leading-relaxed text-slate-600">
         {t.memberDashboard.membershipDesc}
       </p>
 
       <div className="px-3.5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.1em] text-emerald-100/55">
-            <HeartHandshake className="h-3.5 w-3.5 text-teal-300" />
+          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-700">
+            <HeartHandshake className="h-3.5 w-3.5 text-teal-700" />
             {t.memberDashboard.responderLabel}
           </span>
           <span
-            className={`rounded-sm border px-2 py-0.5 text-[8px] font-bold uppercase tracking-[0.1em] ${statusClass}`}
+            className={`rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.08em] ${statusClass}`}
           >
             {loaded ? statusLabel : "..."}
           </span>
         </div>
 
         {!loaded ? (
-          <p className="mt-2 text-[10px] text-emerald-100/40">
+          <p className="mt-2 text-xs text-slate-600">
             {t.common.loading}
           </p>
         ) : status === null ? (
           <>
-            <p className="mt-2 text-[10px] leading-relaxed text-emerald-100/55">
+            <p className="mt-2 text-xs leading-relaxed text-slate-700">
               {t.memberDashboard.notAppliedDesc}
             </p>
             <Link
               href="/responder"
-              className="mt-2.5 inline-flex items-center gap-1.5 rounded-sm border border-teal-300/40 bg-teal-300/10 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.1em] text-teal-100 transition hover:bg-teal-300/20"
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.08em] text-teal-800 transition hover:bg-teal-50"
             >
               <Radio className="h-3.5 w-3.5" />
               {t.memberDashboard.applyCta}
@@ -163,12 +163,12 @@ export function MemberResponderStatus() {
           </>
         ) : status === "PENDING" ? (
           <>
-            <p className="mt-2 text-[10px] leading-relaxed text-emerald-100/55">
+            <p className="mt-2 text-xs leading-relaxed text-slate-700">
               {t.memberDashboard.pendingDesc}
             </p>
             <Link
               href="/responder"
-              className="mt-2.5 inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.1em] text-teal-200 hover:text-white"
+              className="mt-2.5 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.08em] text-teal-800 hover:text-teal-950"
             >
               <Clock3 className="h-3 w-3" />
               {t.memberDashboard.viewApplication}
@@ -177,7 +177,7 @@ export function MemberResponderStatus() {
           </>
         ) : status === "VERIFIED" ? (
           <>
-            <p className="mt-2 text-[10px] leading-relaxed text-emerald-100/55">
+            <p className="mt-2 text-xs leading-relaxed text-slate-700">
               {t.memberDashboard.verifiedDesc}
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -185,10 +185,10 @@ export function MemberResponderStatus() {
                 type="button"
                 disabled={busy}
                 onClick={() => void toggleAvailability()}
-                className={`inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.1em] transition active:scale-[0.98] disabled:opacity-60 ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold uppercase tracking-[0.08em] transition active:scale-[0.98] disabled:opacity-60 ${
                   profile?.isAvailable
-                    ? "border-emerald-300/50 bg-emerald-300/15 text-emerald-100"
-                    : "border-white/20 bg-white/5 text-emerald-100/50"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-slate-200 bg-white text-slate-700"
                 }`}
               >
                 <BadgeCheck className="h-3.5 w-3.5" />
@@ -198,20 +198,20 @@ export function MemberResponderStatus() {
               </button>
               <Link
                 href="/responder"
-                className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.1em] text-teal-200 hover:text-white"
+                className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.08em] text-teal-800 hover:text-teal-950"
               >
                 <ShieldCheck className="h-3 w-3" />
                 {t.memberDashboard.openConsole}
                 <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
-            <p className="mt-1.5 text-[9px] leading-relaxed text-emerald-100/35">
+            <p className="mt-1.5 text-[10px] leading-relaxed text-slate-600">
               {t.memberDashboard.dutyHint}
             </p>
           </>
         ) : (
           <>
-            <p className="mt-2 text-[10px] leading-relaxed text-emerald-100/55">
+            <p className="mt-2 text-xs leading-relaxed text-slate-700">
               {profile?.rejectionReason
                 ? `${t.memberDashboard.rejectedReason}: ${profile.rejectionReason}`
                 : status === "SUSPENDED"
@@ -220,7 +220,7 @@ export function MemberResponderStatus() {
             </p>
             <Link
               href="/responder"
-              className="mt-2.5 inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.1em] text-teal-200 hover:text-white"
+              className="mt-2.5 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.08em] text-teal-800 hover:text-teal-950"
             >
               {t.memberDashboard.reapplyCta}
               <ArrowRight className="h-3 w-3" />

@@ -81,7 +81,7 @@ export function ScopedSosMap({
         radius: 8,
         color: "#ffffff",
         weight: 2.5,
-        fillColor: "#0f766e",
+        fillColor: "#426477",
         fillOpacity: 0.95,
       })
         .addTo(map)

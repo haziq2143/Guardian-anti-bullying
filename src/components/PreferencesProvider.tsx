@@ -10,12 +10,9 @@ import React, {
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { CheckCircle2, Info, X, AlertCircle } from "lucide-react";
 import { useAuth } from "./AuthProvider";
-import {
-  getDictionary,
-  normalizeLocale,
-  type Locale,
-  type TranslationDict,
-} from "@/lib/i18n";
+import { en } from "@/lib/i18n/en";
+import { normalizeLocale } from "@/lib/i18n/utils";
+import type { Locale, TranslationDict } from "@/lib/i18n/types";
 
 export interface PreferencePatch {
   preferredLanguage?: Locale;
@@ -51,7 +48,7 @@ const STORAGE_KEYS = {
 
 const PreferencesContext = createContext<PreferencesContextValue>({
   locale: "en",
-  t: getDictionary("en"),
+  t: en,
   reducedMotion: false,
   soundAlertsEnabled: true,
   browserNotificationsEnabled: false,
@@ -66,6 +63,7 @@ export function PreferencesProvider({
 }) {
   const { user, setUser } = useAuth();
   const [locale, setLocale] = useState<Locale>("en");
+  const [dictionary, setDictionary] = useState<TranslationDict>(en);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [soundAlertsEnabled, setSoundAlertsEnabled] = useState(true);
   const [browserNotificationsEnabled, setBrowserNotificationsEnabled] =
@@ -128,6 +126,26 @@ export function PreferencesProvider({
     if (typeof document !== "undefined") {
       document.documentElement.lang = locale;
     }
+  }, [locale]);
+
+  // Only the active dictionary ships in the initial bundle; the Indonesian
+  // dictionary is fetched as a separate chunk when the user switches.
+  useEffect(() => {
+    let cancelled = false;
+    if (locale === "en") {
+      setDictionary(en);
+      return;
+    }
+    import("@/lib/i18n/id")
+      .then((mod) => {
+        if (!cancelled) setDictionary(mod.id);
+      })
+      .catch(() => {
+        if (!cancelled) setDictionary(en);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [locale]);
 
   const notify = useCallback(
@@ -219,7 +237,7 @@ export function PreferencesProvider({
     [user, setUser]
   );
 
-  const t = getDictionary(locale);
+  const t = dictionary;
 
   return (
     <PreferencesContext.Provider
@@ -249,12 +267,12 @@ export function PreferencesProvider({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.97 }}
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className={`pointer-events-auto flex items-start justify-between gap-2.5 rounded-2xl border px-4 py-3 text-xs font-semibold shadow-lg backdrop-blur-md ${
+                className={`pointer-events-auto flex items-start justify-between gap-2.5 rounded-2xl border px-4 py-3 text-xs font-semibold shadow-md ${
                   toast.tone === "success"
-                    ? "border-teal-200 bg-white/95 text-teal-950"
+                    ? "border-teal-200 bg-white text-teal-950"
                     : toast.tone === "error"
-                    ? "border-red-200 bg-red-50/95 text-red-900"
-                    : "border-slate-200 bg-white/95 text-slate-800"
+                    ? "border-red-200 bg-red-50 text-red-900"
+                    : "border-slate-200 bg-white text-slate-800"
                 }`}
               >
                 <span className="flex items-start gap-2">

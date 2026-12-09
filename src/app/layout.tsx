@@ -1,9 +1,17 @@
 import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { PreferencesProvider } from "@/components/PreferencesProvider";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-jakarta",
+  weight: ["400", "500", "600", "700", "800"],
+});
 
 export const metadata: Metadata = {
   title: "GUARDIAN — Community Safety, By Design",
@@ -12,7 +20,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b2b22",
+  themeColor: "#b9dceb",
 };
 
 export default function RootLayout({
@@ -21,12 +29,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="flex min-h-screen flex-col bg-[#f4f0e6] text-slate-900 antialiased">
+    <html lang="en" className={jakarta.variable}>
+      <body className="flex min-h-screen flex-col bg-[#fff9f0] text-slate-900 antialiased">
+        <a
+          href="#main-content"
+          className="sr-only rounded-lg bg-[#426477] px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100]"
+        >
+          Skip to content
+        </a>
         <AuthProvider>
           <PreferencesProvider>
             <Navbar />
-            <main className="flex-1">{children}</main>
+            <main id="main-content" tabIndex={-1} className="flex-1">
+              {children}
+            </main>
             <Footer />
           </PreferencesProvider>
         </AuthProvider>

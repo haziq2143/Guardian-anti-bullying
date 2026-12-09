@@ -1,7 +1,7 @@
 # GUARDIAN — System Architecture & Security Design
 
 ## 1. Environment & Stack Rationale (Phase 1 Decision)
-- **Framework & Language:** Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
+- **Framework & Language:** Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 - **Database & ORM:** Prisma ORM backed by **SQLite (`prisma/dev.db`)** for zero-credential, single-command local competition reproducibility.
   - *PostgreSQL Note:* Local inspection verified PostgreSQL 18 on `:5432` requires superuser credentials not stored in the workspace and Docker Desktop daemon is stopped. Prisma schema is designed with portable relational types and can target PostgreSQL in production by updating `provider = "postgresql"` and `DATABASE_URL` in `.env`.
 - **Authentication & Sessions:** Password hashing with Node `crypto.scrypt` (`bcryptjs` fallback-free native CSPRNG salt) + HTTP-only `SameSite=Lax` HMAC-SHA256 signed session tokens (`jose`) paired with a server-side `Session` table for immediate revocation.

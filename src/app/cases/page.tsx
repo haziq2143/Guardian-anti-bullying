@@ -7,6 +7,7 @@ import {
   Download,
   Lock,
   ShieldCheck,
+  ShieldAlert,
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -20,6 +21,7 @@ interface CaseItem {
   id: string;
   trackingCode: string;
   confidentialityMode: string;
+  reporterRelationship: "SELF" | "WITNESS" | "FAMILY" | "OTHER";
   category: string;
   classificationType: string;
   description: string;
@@ -34,7 +36,17 @@ interface CaseItem {
   isSyntheticDemo: boolean;
   assignedHandlerId: string | null;
   assignedHandler: { id: string; name: string; role: string } | null;
-  reporter: { id: string; name: string; email: string | null };
+  safetyReview: {
+    decision: string;
+    riskFactors: string[];
+    safeContactChannel: string;
+    safeContactWindow: string;
+    rationale: string;
+    followUpPlan: string;
+    reviewedAt: string;
+    reviewer: { id: string; name: string; role: string };
+  } | null;
+  reporter: { id: string; name: string; email: string | null } | null;
   notes: {
     id: string;
     noteType: string;
@@ -51,9 +63,18 @@ interface HandlerOption {
   role: string;
 }
 
+const reviewRiskOptions = [
+  { value: "RETALIATION", en: "Retaliation risk", id: "Risiko pembalasan" },
+  { value: "DEVICE_MONITORING", en: "Device or account monitoring", id: "Perangkat atau akun dipantau" },
+  { value: "PERPETRATOR_CONTROL", en: "Perpetrator has access or control", id: "Terduga pelaku memiliki akses atau kendali" },
+  { value: "UNSAFE_CHANNEL", en: "Communication channel may be unsafe", id: "Saluran komunikasi mungkin tidak aman" },
+  { value: "HOUSEHOLD_RISK", en: "Household or family risk", id: "Risiko keluarga atau rumah tangga" },
+  { value: "AGE_OR_VULNERABILITY", en: "Age or vulnerability concern", id: "Pertimbangan usia atau kerentanan" },
+] as const;
+
 export default function CasesPage() {
   const { user, loading: authLoading } = useAuth();
-  const { t, notify } = usePreferences();
+  const { t, locale, notify } = usePreferences();
 
   const [cases, setCases] = useState<CaseItem[]>([]);
   const [handlers, setHandlers] = useState<HandlerOption[]>([]);
@@ -71,6 +92,14 @@ export default function CasesPage() {
     "STATUS_CHANGE" | "FOLLOW_UP" | "INTERNAL_NOTE" | "ASSIGNMENT"
   >("FOLLOW_UP");
   const [noteContent, setNoteContent] = useState("");
+  const [reviewDecision, setReviewDecision] = useState(
+    "CONTACT_REQUIRES_ADDITIONAL_ASSESSMENT"
+  );
+  const [riskFactors, setRiskFactors] = useState<string[]>([]);
+  const [safeContactChannel, setSafeContactChannel] = useState("NONE");
+  const [safeContactWindow, setSafeContactWindow] = useState("");
+  const [reviewRationale, setReviewRationale] = useState("");
+  const [followUpPlan, setFollowUpPlan] = useState("");
 
   const loadCases = useCallback(async () => {
     if (!user) return;
@@ -115,6 +144,17 @@ export default function CasesPage() {
     setNextStatus(selectedCase.caseStatus);
     setNextClassification(selectedCase.classificationType);
     setAssignedHandlerId(selectedCase.assignedHandlerId ?? "");
+    setReviewDecision(
+      selectedCase.safetyReview?.decision ??
+        "CONTACT_REQUIRES_ADDITIONAL_ASSESSMENT"
+    );
+    setRiskFactors(selectedCase.safetyReview?.riskFactors ?? []);
+    setSafeContactChannel(
+      selectedCase.safetyReview?.safeContactChannel ?? "NONE"
+    );
+    setSafeContactWindow(selectedCase.safetyReview?.safeContactWindow ?? "");
+    setReviewRationale(selectedCase.safetyReview?.rationale ?? "");
+    setFollowUpPlan(selectedCase.safetyReview?.followUpPlan ?? "");
   }, [selectedCase]);
 
   const handleUpdateCase = async (e: React.FormEvent) => {
@@ -149,6 +189,44 @@ export default function CasesPage() {
     }
   };
 
+  const handleSaveSafetyReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/cases/${selectedCase.id}/safety-review`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision: reviewDecision,
+            riskFactors,
+            safeContactChannel,
+            safeContactWindow,
+            rationale: reviewRationale,
+            followUpPlan,
+          }),
+        }
+      );
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback(data.error ?? t.common.networkError);
+        return;
+      }
+      const msg =
+        locale === "id"
+          ? "Penilaian keselamatan disimpan; tidak ada pesan yang dikirim."
+          : "Safety review saved; no message was sent.";
+      setFeedback(msg);
+      notify(msg, "success");
+      await loadCases();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (authLoading) {
     return <PageSkeleton title={t.common.loadingWorkspace} cards={3} />;
   }
@@ -156,9 +234,11 @@ export default function CasesPage() {
   if (!user) {
     return (
       <div className="mx-auto max-w-xl px-4 py-12 text-center">
-        <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-          <Lock className="mx-auto h-9 w-9 text-teal-800" />
-          <h1 className="mt-3 text-lg font-bold text-slate-900">
+        <div className="g-card p-8">
+          <span className="g-icon-chip mx-auto">
+            <Lock className="h-5 w-5" />
+          </span>
+          <h1 className="mt-3 font-display text-2xl font-semibold text-slate-900">
             {t.cases.protectedTitle}
           </h1>
           <p className="mt-1.5 text-xs text-slate-600">
@@ -178,7 +258,7 @@ export default function CasesPage() {
   if (denied) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-12">
-        <div className="rounded-3xl border border-red-200 bg-red-50 p-6 text-xs text-red-900">
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-xs text-red-900">
           <p className="font-bold">{t.common.accessRestricted}</p>
           <p className="mt-1">{denied}</p>
         </div>
@@ -196,11 +276,15 @@ export default function CasesPage() {
 
   return (
     <PageTransition className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
-      <div className="g-page-head">
+      <div className="g-page-head g-page-head--sky">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="flex items-center gap-2 text-xl font-extrabold text-slate-900">
-              <ShieldCheck className="h-5 w-5 text-teal-700" />
+            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-white/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-teal-900">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {t.cases.title}
+            </div>
+            <h1 className="flex items-center gap-2 font-display text-3xl font-semibold text-slate-900 sm:text-4xl">
+              <ShieldCheck className="h-6 w-6 text-teal-700" />
               {t.cases.title}
             </h1>
             <p className="mt-1 text-xs text-slate-600">{t.cases.subtitle}</p>
@@ -236,10 +320,10 @@ export default function CasesPage() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className="space-y-3 lg:col-span-5">
           {filteredCases.length === 0 ? (
-            <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+            <div className="g-empty text-xs text-slate-500">
               {t.cases.noMatch}
             </div>
           ) : (
@@ -282,10 +366,15 @@ export default function CasesPage() {
                   {c.description}
                 </p>
                 <p className="mt-2 text-[11px] text-slate-500">
-                  {t.cases.reporterPrefix} {c.reporter.name} &bull;{" "}
+                  {t.cases.reporterPrefix} {c.reporter?.name ?? t.cases.anonymousReporter} &bull;{" "}
                   {t.cases.handlerPrefix}{" "}
                   {c.assignedHandler?.name ?? t.cases.unassigned}
                 </p>
+                {c.reporterRelationship !== "SELF" && (
+                  <p className="mt-1 text-[11px] font-semibold text-amber-800">
+                    {locale === "id" ? "Laporan pihak ketiga" : "Third-party report"}
+                  </p>
+                )}
               </button>
             ))
           )}
@@ -293,13 +382,13 @@ export default function CasesPage() {
 
         <div className="lg:col-span-7">
           {selectedCase ? (
-            <div className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="g-card space-y-5 p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-4">
                 <div>
                   <span className="font-mono text-sm font-bold text-teal-900">
                     {selectedCase.trackingCode}
                   </span>
-                  <h2 className="mt-1 text-base font-bold text-slate-900">
+                  <h2 className="mt-1 font-display text-xl font-semibold text-slate-900">
                     {t.enums.categories[selectedCase.category] ??
                       selectedCase.category}{" "}
                     (
@@ -314,8 +403,8 @@ export default function CasesPage() {
                     ) &bull; {selectedCase.approxTime}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {t.cases.reporterPrefix} {selectedCase.reporter.name}
-                    {selectedCase.reporter.email
+                    {t.cases.reporterPrefix} {selectedCase.reporter?.name ?? t.cases.anonymousReporter}
+                    {selectedCase.reporter?.email
                       ? ` (${selectedCase.reporter.email})`
                       : ""}
                   </p>
@@ -334,6 +423,149 @@ export default function CasesPage() {
               <div className="rounded-2xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-800">
                 {selectedCase.description}
               </div>
+
+              {selectedCase.reporterRelationship !== "SELF" && (
+                <form
+                  onSubmit={handleSaveSafetyReview}
+                  className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 sm:p-5"
+                >
+                  <div className="flex items-start gap-2">
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
+                    <div>
+                      <h3 className="text-sm font-bold text-amber-950">
+                        {locale === "id"
+                          ? "Penilaian keselamatan sebelum menghubungi korban"
+                          : "Safety review before contacting the affected person"}
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-amber-950">
+                        {locale === "id"
+                          ? "Laporan pihak ketiga tetap dapat ditinjau tanpa persetujuan korban. Catat faktor risiko dan keputusan manusia yang berwenang. Menyimpan penilaian ini tidak mengirim pesan atau memberi tahu korban."
+                          : "Third-party reports can be reviewed without the affected person's consent. Record risks and an authorized human decision. Saving this review does not message or notify the affected person."}
+                      </p>
+                    </div>
+                  </div>
+
+                  {selectedCase.safetyReview && (
+                    <p className="rounded-lg border border-amber-200 bg-white/70 px-3 py-2 text-xs text-slate-700">
+                      {locale === "id" ? "Peninjau terakhir:" : "Last reviewed by:"}{" "}
+                      <strong>{selectedCase.safetyReview.reviewer.name}</strong>
+                      {" · "}
+                      {new Date(selectedCase.safetyReview.reviewedAt).toLocaleString(
+                        locale === "id" ? "id-ID" : "en-US"
+                      )}
+                    </p>
+                  )}
+
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {locale === "id" ? "Keputusan kontak" : "Contact decision"}
+                    <select
+                      value={reviewDecision}
+                      onChange={(event) => setReviewDecision(event.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                    >
+                      <option value="CONTACT_REQUIRES_ADDITIONAL_ASSESSMENT">
+                        {locale === "id" ? "Perlu penilaian tambahan" : "Additional assessment required"}
+                      </option>
+                      <option value="DEFER_CONTACT">
+                        {locale === "id" ? "Tunda kontak" : "Defer contact"}
+                      </option>
+                      <option value="SAFE_TO_CONTACT">
+                        {locale === "id" ? "Aman untuk dihubungi" : "Safe to contact"}
+                      </option>
+                    </select>
+                  </label>
+
+                  <fieldset>
+                    <legend className="text-xs font-semibold text-slate-700">
+                      {locale === "id"
+                        ? "Faktor keselamatan yang dipertimbangkan"
+                        : "Safety factors considered"}
+                    </legend>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {reviewRiskOptions.map((risk) => (
+                        <label
+                          key={risk.value}
+                          className="flex min-h-11 items-center gap-2 rounded-lg border border-amber-200/80 bg-white/80 px-3 py-2 text-xs text-slate-700"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={riskFactors.includes(risk.value)}
+                            onChange={(event) =>
+                              setRiskFactors((current) =>
+                                event.target.checked
+                                  ? [...current, risk.value]
+                                  : current.filter((value) => value !== risk.value)
+                              )
+                            }
+                          />
+                          {locale === "id" ? risk.id : risk.en}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  {reviewDecision === "SAFE_TO_CONTACT" && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        {locale === "id" ? "Saluran yang aman" : "Safe contact channel"}
+                        <select
+                          required
+                          value={safeContactChannel}
+                          onChange={(event) => setSafeContactChannel(event.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                        >
+                          <option value="NONE">{locale === "id" ? "Pilih saluran" : "Choose a channel"}</option>
+                          <option value="PHONE">{locale === "id" ? "Telepon" : "Phone"}</option>
+                          <option value="TEXT">{locale === "id" ? "Pesan teks" : "Text message"}</option>
+                          <option value="IN_PERSON">{locale === "id" ? "Tatap muka" : "In person"}</option>
+                          <option value="OTHER">{locale === "id" ? "Lainnya" : "Other"}</option>
+                        </select>
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-700">
+                        {locale === "id" ? "Waktu aman untuk menghubungi" : "Safe time to contact"}
+                        <input
+                          required
+                          minLength={3}
+                          maxLength={160}
+                          value={safeContactWindow}
+                          onChange={(event) => setSafeContactWindow(event.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {locale === "id" ? "Alasan penilaian (wajib)" : "Assessment rationale (required)"}
+                    <textarea
+                      required
+                      minLength={10}
+                      maxLength={1500}
+                      rows={3}
+                      value={reviewRationale}
+                      onChange={(event) => setReviewRationale(event.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {locale === "id" ? "Rencana tindak lanjut (opsional)" : "Follow-up plan (optional)"}
+                    <textarea
+                      maxLength={1000}
+                      rows={2}
+                      value={followUpPlan}
+                      onChange={(event) => setFollowUpPlan(event.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="min-h-11 rounded-xl bg-teal-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-teal-900 disabled:opacity-60"
+                  >
+                    {locale === "id" ? "Simpan penilaian" : "Save safety review"}
+                  </button>
+                </form>
+              )}
 
               <form
                 onSubmit={handleUpdateCase}
@@ -476,7 +708,7 @@ export default function CasesPage() {
               </div>
             </div>
           ) : (
-            <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+            <div className="g-empty text-xs text-slate-500">
               {t.cases.selectCasePrompt}
             </div>
           )}
@@ -485,10 +717,10 @@ export default function CasesPage() {
 
       {/* Transparent Rule-Based Pattern Analyzer */}
       {patterns && (
-        <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="g-card space-y-4 p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-slate-900">
                 <Sparkles className="h-4 w-4 text-teal-700" />
                 {t.cases.analyzerTitle} ({patterns.totalAnalyzed}{" "}
                 {t.cases.analyzerCasesSuffix})

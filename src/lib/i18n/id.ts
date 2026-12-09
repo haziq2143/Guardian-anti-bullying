@@ -17,10 +17,16 @@ export const id: TranslationDict = {
     support: "Bantuan",
     learn: "Edukasi",
     insights: "Wawasan",
+    safeZone: "Zona Aman",
+    recovery: "Pemulihan",
+    community: "Komunitas",
     settings: "Pengaturan",
     responderConsole: "Konsol Responder",
     caseTriage: "Kelola Kasus",
     adminAudit: "Admin & Audit",
+    safeZoneReview: "Tinjau Zona Aman",
+    volunteerReview: "Tinjau Relawan",
+    communityActivityReview: "Kegiatan Komunitas",
     roleWorkspace: "Ruang Kerja Peran",
     membershipPrefix: "Keanggotaan:",
     signIn: "Masuk",
@@ -168,8 +174,9 @@ export const id: TranslationDict = {
 
   home: {
     badge: "Platform Anti-Perundungan & Perlindungan Komunitas",
+    brandTagline: "Kamu tidak sendirian.",
     heroTitle:
-      "Koordinasi darurat saat terancam. Dukungan rahasia saat pola terus berulang.",
+      "Perlindungan saat dibutuhkan. Dukungan saat perundungan berulang.",
     heroSubtitle:
       "GUARDIAN menyatukan peringatan SOS kepada responder terverifikasi terdekat, panduan pendampingan aman, pelaporan insiden terstruktur, edukasi pencegahan, dan peninjauan kasus teraudit dengan batas privasi yang ketat.",
     ctaSos: "Buka SOS & Bantuan",
@@ -637,7 +644,7 @@ export const id: TranslationDict = {
     signInDesc:
       "Masuk memungkinkan mode kerahasiaan identitas minimal, kode pelacakan tindak lanjut, dan isolasi ketat agar pengguna lain tidak dapat melihat laporan Anda.",
     badge: "Pelaporan Insiden Aman Terstruktur",
-    title: "Laporkan perundungan, pelecehan, atau ancaman secara rahasia",
+    title: "Laporkan perundungan, pelecehan, atau masalah keselamatan",
     subtitleBeforeLink: "Menghadapi ancaman fisik langsung saat ini? Gunakan ",
     subtitleLink: "SOS Darurat",
     subtitleAfterLink:
@@ -648,7 +655,7 @@ export const id: TranslationDict = {
     bullyingTitle: "Perundungan Berulang / Pelecehan",
     bullyingDesc:
       "Tindakan menyakiti berulang, intimidasi, pengucilan terstruktur, ketimpangan kuasa—atau satu kejadian ancaman berat maupun pelecehan seksual.",
-    formTitle: "Laporan Rahasia Baru",
+    formTitle: "Laporan Insiden Baru",
     stepPills: [
       "01 Konteks",
       "02 Bukti",
@@ -674,12 +681,21 @@ export const id: TranslationDict = {
     evidenceNoteLabel: "Catatan Konteks Bukti",
     evidenceNotePlaceholder: "Contoh: Tangkapan layar grup kelas",
     sec3Title: "03 · Kerahasiaan & Pemberitahuan Privasi",
-    confIdentifiedTitle: "Rahasia (Teridentifikasi)",
+    confIdentifiedTitle: "Terbuka (identitas terlihat oleh petugas kasus berwenang)",
     confIdentifiedDesc:
       "Petugas berwenang dapat menghubungi Anda langsung untuk tindak lanjut.",
-    confMinimalTitle: "Rahasia (Identitas Diminimalkan)",
+    confMinimalTitle: "Rahasia (identitas diminimalkan di antrean kasus)",
     confMinimalDesc:
       "Menyembunyikan nama dan email Anda pada tampilan antrean kasus sambil menjaga kepemilikan pelacakan.",
+    anonymousTitle: "Anonim",
+    anonymousDesc:
+      "Identitas akun tidak dilampirkan. Metadata jaringan mungkin tetap diproses untuk mencegah penyalahgunaan. Anda tidak dapat menerima tindak lanjut atau melihat laporan di Laporan Saya; simpan referensi yang ditampilkan setelah pengiriman.",
+    anonymousNoFollowUp:
+      "Laporan anonim ini tidak terhubung ke akun. GUARDIAN tidak dapat memberikan pembaruan status privat atau memulihkannya jika referensi hilang.",
+    guestReportNotice:
+      "Anda dapat mengirim laporan anonim tanpa masuk. Laporan anonim tidak dapat menerima tindak lanjut privat; masuk untuk memilih opsi identitas lain.",
+    successAnonymous:
+      "Laporan ini tidak terhubung ke akun Anda. Simpan referensi; referensi tidak dapat digunakan untuk masuk atau mengambil isi laporan.",
     disclosureStrong: "Pemberitahuan Kerahasiaan:",
     disclosureBody:
       "Hanya Penangan Kasus dan Admin institusi terkait yang dapat meninjau laporan ini. GUARDIAN tidak menjamin anonimitas mutlak bila diwajibkan pelaporan hukum atau keselamatan darurat.",
@@ -1065,6 +1081,7 @@ export const id: TranslationDict = {
     syntheticBadge: "Demo Sintetis",
     urgentBadge: "MENDESAK",
     reporterPrefix: "Pelapor:",
+    anonymousReporter: "Pelapor anonim",
     handlerPrefix: "Petugas:",
     unassigned: "Belum ditugaskan",
     downloadEvidence: "Unduh Bukti",
@@ -1105,6 +1122,8 @@ export const id: TranslationDict = {
     kpiAbuse: "Laporan Penyalahgunaan SOS",
     kpiAudit: "Peristiwa Audit Tercatat",
     queueTitle: "Antrean Verifikasi Responder Komunitas",
+    queueEmpty:
+      "Belum ada pengajuan responder yang menunggu. Pengajuan baru akan muncul di sini untuk ditinjau institusi.",
     rolePrefix: "Peran:",
     scopePrefix: "Lingkup:",
     radiusPrefix: "Radius:",
@@ -1119,6 +1138,8 @@ export const id: TranslationDict = {
     targetPrefix: "Sasaran:",
     reporterPrefix: "Pelapor:",
     auditTitle: "Log Audit Keamanan & Akses",
+    auditEmpty:
+      "Belum ada peristiwa audit yang cocok dengan filter ini. Pemeriksaan akses dan keputusan responder akan dicatat di sini.",
     thTime: "Waktu",
     thActor: "Aktor",
     thAction: "Aksi",
@@ -1135,7 +1156,7 @@ export const id: TranslationDict = {
       "Hitungan agregat murni menurut kategori, klaster area umum, dan rentang waktu—tanpa identitas, uraian kasus, maupun koordinat GPS.",
     disclosureTitle: "Keterbukaan Data Demonstrasi:",
     disclosureBody:
-      "Menampilkan catatan demo sintetis teranonimkan bersama laporan langsung platform untuk demonstrasi kompetisi yang aman. Metrik tidak menyatakan kesalahan atau prevalensi populasi luas.",
+      "Grafik tren hanya menggunakan laporan langsung; catatan demo sintetis yang diberi penanda dikecualikan. Laporan belum diverifikasi secara independen dan tidak menunjukkan prevalensi insiden.",
     currentlyShowing: "Saat ini menampilkan",
     syntheticWord: "catatan demo sintetis",
     andWord: "dan",
@@ -1151,6 +1172,18 @@ export const id: TranslationDict = {
     chartAreas: "Klaster Area Berulang",
     chartCaseStatus: "Status Peninjauan Kasus",
     reportsUnit: "laporan",
+    restricted: "Terbatas",
+    publicThresholdNotice:
+      "Total terperinci dan sinyal tren hanya tersedia bagi staf berwenang. Grafik publik menyembunyikan kelompok dengan kurang dari lima laporan.",
+    trendTitle: "Sinyal tinjauan peringatan dini",
+    thresholdLabel: "Tandai kenaikan sebesar atau lebih dari",
+    trendFlag:
+      "Volume laporan meningkat melewati ambang tinjauan ini. Ini merupakan pemicu tinjauan manusia, bukan prediksi atau penetapan kesalahan.",
+    noTrendFlag:
+      "Tidak ada kenaikan yang melewati ambang ini dengan jumlah laporan memadai pada kedua periode. Ini bukan berarti insiden tidak terjadi.",
+    dataQualityTitle: "Kualitas dan keterbatasan data",
+    dataQualityBody:
+      "Hitungan mencakup laporan yang dikirim dan belum diverifikasi secara independen. Laporan duplikat belum dinilai; catatan demo sintetis diberi penanda terpisah. Tren menggambarkan laporan, bukan prevalensi insiden.",
   },
 
   settings: {
@@ -1207,5 +1240,9 @@ export const id: TranslationDict = {
     responderCapabilityNotApplied: "Belum diajukan (hanya anggota)",
     btnSignOut: "Keluar dari sesi ini",
     btnGoLogin: "Masuk atau Pilih Peran Demo",
+    profileNameLabel: "Nama tampilan",
+    profileSave: "Simpan profil",
+    profileSaved: "Profil diperbarui.",
+    profileError: "Profil tidak dapat diperbarui.",
   },
 };

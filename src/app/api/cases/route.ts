@@ -33,6 +33,9 @@ export async function GET(req: Request) {
       include: {
         reporter: { select: { id: true, name: true, email: true } },
         assignedHandler: { select: { id: true, name: true, role: true } },
+        safetyReview: {
+          include: { reviewer: { select: { id: true, name: true, role: true } } },
+        },
         notes: {
           orderBy: { createdAt: "desc" },
           include: {
@@ -56,6 +59,7 @@ export async function GET(req: Request) {
     id: r.id,
     trackingCode: r.trackingCode,
     confidentialityMode: r.confidentialityMode,
+    reporterRelationship: r.reporterRelationship,
     category: r.category,
     classificationType: r.classificationType,
     description: r.description,
@@ -72,8 +76,17 @@ export async function GET(req: Request) {
     isSyntheticDemo: r.isSyntheticDemo,
     assignedHandlerId: r.assignedHandlerId,
     assignedHandler: r.assignedHandler,
+    safetyReview: r.safetyReview
+      ? {
+          ...r.safetyReview,
+          riskFactors: JSON.parse(r.safetyReview.riskFactorsJson) as string[],
+          riskFactorsJson: undefined,
+        }
+      : null,
     reporter:
-      r.confidentialityMode === "CONFIDENTIAL_MINIMAL"
+      !r.reporterId
+        ? null
+        : r.confidentialityMode === "CONFIDENTIAL_MINIMAL"
         ? { id: "REDACTED", name: "Confidential Reporter (Minimized)", email: null }
         : r.reporter,
     notes: r.notes,

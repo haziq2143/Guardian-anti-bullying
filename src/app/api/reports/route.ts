@@ -1,15 +1,18 @@
 import crypto from "crypto";
-import fs from "fs/promises";
 import path from "path";
 import { NextResponse } from "next/server";
 import { canManageCases, getSessionUserFromRequest } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createReportSchema } from "@/lib/validation";
-import { ALLOWED_EVIDENCE_MIME, MAX_EVIDENCE_BYTES } from "@/lib/constants";
+import {
+  ALLOWED_EVIDENCE_MIME,
+  GENERAL_COMMUNITY_SCOPE,
+  MAX_EVIDENCE_BYTES,
+} from "@/lib/constants";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logAudit } from "@/lib/audit";
-
-const EVIDENCE_DIR = path.resolve(process.cwd(), "storage", "evidence");
+import { getRateLimitClientKey, isSameOriginMutation } from "@/lib/security";
+import { newEvidenceStoredName, storeEvidence } from "@/lib/evidence-storage";
 
 function verifyMagicBytes(mime: string, buf: Buffer): boolean {
   if (buf.length < 4) return false;
@@ -81,6 +84,7 @@ export async function GET(req: Request) {
     id: r.id,
     trackingCode: r.trackingCode,
     confidentialityMode: r.confidentialityMode,
+    reporterRelationship: r.reporterRelationship,
     category: r.category,
     classificationType: r.classificationType,
     description: r.description,
@@ -105,19 +109,20 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const user = await getSessionUserFromRequest(req);
-  if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!isSameOriginMutation(req)) {
+    return NextResponse.json({ error: "Cross-origin report submission is not allowed." }, { status: 403 });
   }
+  const user = await getSessionUserFromRequest(req);
 
   try {
-    const rl = await checkRateLimit(`report:create:${user.id}`, 10, 10 * 60_000);
+    const rateLimitKey = getRateLimitClientKey(req);
+    const rl = await checkRateLimit(`report:create:${rateLimitKey}`, 10, 10 * 60_000);
     if (!rl.allowed) {
       await logAudit({
-        actorId: user.id,
+        actorId: user?.id ?? null,
         action: "REPORT_CREATE_RATE_LIMITED",
         resourceType: "IncidentReport",
-        resourceId: user.id,
+        resourceId: rateLimitKey,
         outcome: "RATE_LIMITED",
       });
       return NextResponse.json(
@@ -163,8 +168,14 @@ export async function POST(req: Request) {
     const parsed = createReportSchema.safeParse(rawPayload);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.errors[0]?.message ?? "Invalid incident report data." },
+        { error: parsed.error.issues[0]?.message ?? "Invalid incident report data." },
         { status: 400 }
+      );
+    }
+    if (!user && parsed.data.confidentialityMode !== "ANONYMOUS") {
+      return NextResponse.json(
+        { error: "Sign in to submit an identified or confidential report." },
+        { status: 401 }
       );
     }
 
@@ -202,11 +213,13 @@ export async function POST(req: Request) {
         );
       }
 
-      await fs.mkdir(EVIDENCE_DIR, { recursive: true });
       const ext = extensionForMime(uploadedFile.type);
-      const safeStoredName = `${crypto.randomUUID()}.${ext}`;
-      const destination = path.resolve(EVIDENCE_DIR, safeStoredName);
-      await fs.writeFile(destination, fileBuffer);
+      const safeStoredName = newEvidenceStoredName(ext);
+      await storeEvidence({
+        storedName: safeStoredName,
+        bytes: fileBuffer,
+        mimeType: uploadedFile.type,
+      });
 
       evidenceFilename = path.basename(uploadedFile.name).slice(0, 120);
       evidenceStoredName = safeStoredName;
@@ -222,8 +235,10 @@ export async function POST(req: Request) {
     const created = await prisma.incidentReport.create({
       data: {
         trackingCode,
-        reporterId: user.id,
+        reporterId:
+          parsed.data.confidentialityMode === "ANONYMOUS" ? null : user?.id ?? null,
         confidentialityMode: parsed.data.confidentialityMode,
+        reporterRelationship: parsed.data.reporterRelationship,
         category: parsed.data.category,
         classificationType: parsed.data.classificationType,
         description: parsed.data.description,
@@ -238,22 +253,24 @@ export async function POST(req: Request) {
         evidenceMimeType,
         evidenceSizeBytes,
         caseStatus: "SUBMITTED",
-        institutionScope: user.institutionScope,
+        institutionScope: user?.institutionScope ?? GENERAL_COMMUNITY_SCOPE,
         isSyntheticDemo: false,
       },
     });
 
-    await prisma.caseNote.create({
-      data: {
-        reportId: created.id,
-        authorId: user.id,
-        noteType: "STATUS_CHANGE",
-        content: `Report submitted (${parsed.data.confidentialityMode === "CONFIDENTIAL_MINIMAL" ? "Confidential minimal identity view" : "Confidential identified"}).`,
-      },
-    });
+    if (user) {
+      await prisma.caseNote.create({
+        data: {
+          reportId: created.id,
+          authorId: user.id,
+          noteType: "STATUS_CHANGE",
+          content: `Report submitted (${parsed.data.confidentialityMode === "CONFIDENTIAL_MINIMAL" ? "Confidential minimal identity view" : "Confidential identified"}).`,
+        },
+      });
+    }
 
     await logAudit({
-      actorId: user.id,
+      actorId: user?.id ?? null,
       action: "REPORT_CREATED",
       resourceType: "IncidentReport",
       resourceId: created.id,
@@ -262,7 +279,8 @@ export async function POST(req: Request) {
         trackingCode: created.trackingCode,
         category: created.category,
         hasEvidenceFile: Boolean(created.evidenceStoredName),
-        canManageCasesCaller: canManageCases(user.role),
+        anonymousSubmission: created.confidentialityMode === "ANONYMOUS",
+        canManageCasesCaller: user ? canManageCases(user.role) : false,
       },
     });
 

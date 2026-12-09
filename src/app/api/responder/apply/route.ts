@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     const parsed = responderApplySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.errors[0]?.message ?? "Invalid responder application." },
+        { error: parsed.error.issues[0]?.message ?? "Invalid responder application." },
         { status: 400 }
       );
     }

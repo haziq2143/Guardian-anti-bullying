@@ -4,7 +4,11 @@ import { isSameOriginMutation } from "@/lib/csrf";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-export function middleware(req: NextRequest) {
+/**
+ * Next.js 16 proxy convention (formerly middleware). Runs on the Node.js
+ * runtime and guards every state-changing API request against CSRF.
+ */
+export function proxy(req: NextRequest) {
   if (
     req.nextUrl.pathname.startsWith("/api/") &&
     UNSAFE_METHODS.has(req.method.toUpperCase())

@@ -52,10 +52,16 @@ export interface TranslationDict {
     support: string;
     learn: string;
     insights: string;
+    safeZone: string;
+    recovery: string;
+    community: string;
     settings: string;
     responderConsole: string;
     caseTriage: string;
     adminAudit: string;
+    safeZoneReview: string;
+    volunteerReview: string;
+    communityActivityReview: string;
     roleWorkspace: string;
     membershipPrefix: string;
     signIn: string;
@@ -116,6 +122,7 @@ export interface TranslationDict {
 
   home: {
     badge: string;
+    brandTagline: string;
     heroTitle: string;
     heroSubtitle: string;
     ctaSos: string;
@@ -428,6 +435,11 @@ export interface TranslationDict {
     confIdentifiedDesc: string;
     confMinimalTitle: string;
     confMinimalDesc: string;
+    anonymousTitle: string;
+    anonymousDesc: string;
+    anonymousNoFollowUp: string;
+    guestReportNotice: string;
+    successAnonymous: string;
     disclosureStrong: string;
     disclosureBody: string;
     reviewTitle: string;
@@ -491,6 +503,7 @@ export interface TranslationDict {
     syntheticBadge: string;
     urgentBadge: string;
     reporterPrefix: string;
+    anonymousReporter: string;
     handlerPrefix: string;
     unassigned: string;
     downloadEvidence: string;
@@ -527,6 +540,7 @@ export interface TranslationDict {
     kpiAbuse: string;
     kpiAudit: string;
     queueTitle: string;
+    queueEmpty: string;
     rolePrefix: string;
     scopePrefix: string;
     radiusPrefix: string;
@@ -541,6 +555,7 @@ export interface TranslationDict {
     targetPrefix: string;
     reporterPrefix: string;
     auditTitle: string;
+    auditEmpty: string;
     thTime: string;
     thActor: string;
     thAction: string;
@@ -571,6 +586,14 @@ export interface TranslationDict {
     chartAreas: string;
     chartCaseStatus: string;
     reportsUnit: string;
+    restricted: string;
+    publicThresholdNotice: string;
+    trendTitle: string;
+    thresholdLabel: string;
+    trendFlag: string;
+    noTrendFlag: string;
+    dataQualityTitle: string;
+    dataQualityBody: string;
   };
 
   settings: {
@@ -617,5 +640,9 @@ export interface TranslationDict {
     responderCapabilityNotApplied: string;
     btnSignOut: string;
     btnGoLogin: string;
+    profileNameLabel: string;
+    profileSave: string;
+    profileSaved: string;
+    profileError: string;
   };
 }

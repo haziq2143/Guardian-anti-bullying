@@ -150,9 +150,11 @@ export default function AdminPage() {
   if (!user) {
     return (
       <div className="mx-auto max-w-xl px-4 py-12 text-center">
-        <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-          <Lock className="mx-auto h-9 w-9 text-teal-800" />
-          <h1 className="mt-3 text-lg font-bold text-slate-900">
+        <div className="g-card p-8">
+          <span className="g-icon-chip mx-auto">
+            <Lock className="h-5 w-5" />
+          </span>
+          <h1 className="mt-3 font-display text-2xl font-semibold text-slate-900">
             {t.admin.protectedTitle}
           </h1>
           <p className="mt-1.5 text-xs text-slate-600">
@@ -172,7 +174,7 @@ export default function AdminPage() {
   if (denied) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-12">
-        <div className="rounded-3xl border border-red-200 bg-red-50 p-6 text-xs text-red-900">
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-xs text-red-900">
           <p className="font-bold">{t.common.accessRestricted}</p>
           <p className="mt-1">{denied}</p>
         </div>
@@ -193,45 +195,49 @@ export default function AdminPage() {
 
   return (
     <PageTransition className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
-      <div className="g-page-head">
-        <h1 className="flex items-center gap-2 text-xl font-extrabold text-slate-900">
-          <UserCheck className="h-5 w-5 text-teal-700" />
+      <div className="g-page-head g-page-head--peach">
+        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-peach-100 bg-white/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-700">
+          <UserCheck className="h-3.5 w-3.5 text-teal-700" />
+          {t.admin.title}
+        </div>
+        <h1 className="flex items-center gap-2 font-display text-3xl font-semibold text-slate-900 sm:text-4xl">
+          <UserCheck className="h-6 w-6 text-teal-700" />
           {t.admin.title}
         </h1>
-        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+        <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-600">
           {t.admin.subtitle}
         </p>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-[11px] font-semibold text-slate-500">
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+            <p className="text-[11px] font-semibold text-slate-600">
               {t.admin.kpiPending}
             </p>
-            <p className="mt-0.5 text-xl font-extrabold text-amber-700">
+            <p className="mt-0.5 font-display text-2xl font-semibold text-amber-800">
               <AnimatedNumber value={pendingCount} />
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-[11px] font-semibold text-slate-500">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+            <p className="text-[11px] font-semibold text-slate-600">
               {t.admin.kpiVerified}
             </p>
-            <p className="mt-0.5 text-xl font-extrabold text-teal-800">
+            <p className="mt-0.5 font-display text-2xl font-semibold text-emerald-800">
               <AnimatedNumber value={verifiedCount} />
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-[11px] font-semibold text-slate-500">
+          <div className="rounded-xl border border-red-200 bg-red-50/70 p-3.5">
+            <p className="text-[11px] font-semibold text-slate-600">
               {t.admin.kpiAbuse}
             </p>
-            <p className="mt-0.5 text-xl font-extrabold text-red-700">
+            <p className="mt-0.5 font-display text-2xl font-semibold text-red-700">
               <AnimatedNumber value={abuseReports.length} />
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-[11px] font-semibold text-slate-500">
+          <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3.5">
+            <p className="text-[11px] font-semibold text-slate-600">
               {t.admin.kpiAudit}
             </p>
-            <p className="mt-0.5 text-xl font-extrabold text-slate-900">
+            <p className="mt-0.5 font-display text-2xl font-semibold text-slate-900">
               <AnimatedNumber value={logs.length} />
             </p>
           </div>
@@ -245,11 +251,21 @@ export default function AdminPage() {
       )}
 
       {/* Responder Verification Queue */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-base font-bold text-slate-900">
+      <section className="g-card p-5 sm:p-6">
+        <h2 className="font-display text-xl font-semibold text-slate-900">
           {t.admin.queueTitle} ({responders.length})
         </h2>
         <div className="mt-4 space-y-3">
+          {responders.length === 0 && (
+            <div className="g-empty">
+              <span className="g-icon-chip mx-auto">
+                <UserCheck className="h-5 w-5" />
+              </span>
+              <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-slate-500">
+                {t.admin.queueEmpty}
+              </p>
+            </div>
+          )}
           {responders.map((r) => (
             <div
               key={r.id}
@@ -388,8 +404,8 @@ export default function AdminPage() {
 
       {/* SOS Abuse Reports */}
       {abuseReports.length > 0 && (
-        <section className="rounded-3xl border border-red-200 bg-white p-6 shadow-sm">
-          <h2 className="flex items-center gap-2 text-base font-bold text-red-900">
+        <section className="rounded-2xl border border-red-200 bg-white p-5 shadow-sm sm:p-6">
+          <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-red-900">
             <ShieldAlert className="h-4 w-4" />
             {t.admin.abuseTitle} ({abuseReports.length})
           </h2>
@@ -414,9 +430,9 @@ export default function AdminPage() {
       )}
 
       {/* Audit Logs */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="g-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-slate-900">
+          <h2 className="font-display text-xl font-semibold text-slate-900">
             {t.admin.auditTitle} ({filteredLogs.length})
           </h2>
           <div className="flex flex-wrap gap-1.5">
@@ -425,9 +441,10 @@ export default function AdminPage() {
                 key={f}
                 type="button"
                 onClick={() => setOutcomeFilter(f)}
+                aria-pressed={outcomeFilter === f}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                   outcomeFilter === f
-                    ? "bg-slate-900 text-white"
+                    ? "bg-teal-800 text-white"
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >
@@ -437,6 +454,16 @@ export default function AdminPage() {
           </div>
         </div>
         <div className="mt-4 overflow-x-auto">
+          {filteredLogs.length === 0 ? (
+            <div className="g-empty">
+              <span className="g-icon-chip mx-auto">
+                <ShieldAlert className="h-5 w-5" />
+              </span>
+              <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-slate-500">
+                {t.admin.auditEmpty}
+              </p>
+            </div>
+          ) : (
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
@@ -484,6 +511,7 @@ export default function AdminPage() {
               ))}
             </tbody>
           </table>
+          )}
         </div>
       </section>
     </PageTransition>

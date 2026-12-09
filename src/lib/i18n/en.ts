@@ -17,10 +17,16 @@ export const en: TranslationDict = {
     support: "Support",
     learn: "Prevention",
     insights: "Insights",
+    safeZone: "Safe Zone",
+    recovery: "Recovery",
+    community: "Community",
     settings: "Settings",
     responderConsole: "Responder Console",
     caseTriage: "Case Triage",
     adminAudit: "Admin & Audit",
+    safeZoneReview: "Safe Zone Review",
+    volunteerReview: "Volunteer Review",
+    communityActivityReview: "Community Activities",
     roleWorkspace: "Role Workspace",
     membershipPrefix: "Membership:",
     signIn: "Sign in",
@@ -168,8 +174,9 @@ export const en: TranslationDict = {
 
   home: {
     badge: "Anti-Bullying & Community Protection Platform",
+    brandTagline: "You are not alone.",
     heroTitle:
-      "Immediate safety coordination when threatened. Confidential support when patterns repeat.",
+      "Safety when you need it. Support when bullying repeats.",
     heroSubtitle:
       "GUARDIAN brings together nearby verified SOS alerting, trauma-informed guidance, safe incident intake, prevention learning, and audited institutional case review—built with strict privacy boundaries.",
     ctaSos: "Open SOS & Help Alert",
@@ -639,7 +646,7 @@ export const en: TranslationDict = {
     signInDesc:
       "Signing in lets you choose identity-minimized confidentiality, receive follow-up tracking codes, and keep your reports completely isolated from other regular users.",
     badge: "Structured Safe Incident Reporting",
-    title: "Report bullying, harassment, or safety threats confidentially",
+    title: "Report bullying, harassment, or safety concerns",
     subtitleBeforeLink: "Facing immediate physical danger right now? Use ",
     subtitleLink: "SOS Nearby",
     subtitleAfterLink:
@@ -650,7 +657,7 @@ export const en: TranslationDict = {
     bullyingTitle: "Repeated Bullying / Harassment",
     bullyingDesc:
       "Repeated harmful actions, intimidation, social sabotage, or power imbalance—or a single severe threat or sexual harassment incident.",
-    formTitle: "New Confidential Report",
+    formTitle: "New Incident Report",
     stepPills: [
       "01 Context",
       "02 Evidence",
@@ -676,12 +683,21 @@ export const en: TranslationDict = {
     evidenceNoteLabel: "Evidence Context Note",
     evidenceNotePlaceholder: "e.g., Screenshot from lab group chat",
     sec3Title: "03 · Confidentiality & Privacy Disclosure",
-    confIdentifiedTitle: "Confidential (Identified)",
+    confIdentifiedTitle: "Open (identity visible to authorized case staff)",
     confIdentifiedDesc:
       "Authorized staff can contact you directly for follow-up.",
-    confMinimalTitle: "Confidential (Identity Minimized)",
+    confMinimalTitle: "Confidential (identity minimized in the case queue)",
     confMinimalDesc:
       "Hides your name/email from Case Queue UI while retaining account ownership for tracking.",
+    anonymousTitle: "Anonymous",
+    anonymousDesc:
+      "No account identity is attached. Network metadata may still be processed for abuse prevention. You cannot receive follow-up or see this report in My Reports; save the reference shown after submission.",
+    anonymousNoFollowUp:
+      "This anonymous report is not linked to an account. GUARDIAN cannot provide private status updates or recover it if you lose the reference.",
+    guestReportNotice:
+      "You can submit an anonymous report without signing in. Anonymous reports cannot receive private follow-up; sign in to choose an identified option.",
+    successAnonymous:
+      "This report is not linked to your account. Save the reference; it cannot be used to sign in or retrieve report contents.",
     disclosureStrong: "Confidentiality Disclosure:",
     disclosureBody:
       "Only scoped Case Handlers and Administrators inside your institution can review this report. GUARDIAN cannot guarantee absolute anonymity if legal reporting or life-safety escalation is required.",
@@ -1068,6 +1084,7 @@ export const en: TranslationDict = {
     syntheticBadge: "Synthetic Demo",
     urgentBadge: "URGENT",
     reporterPrefix: "Reporter:",
+    anonymousReporter: "Anonymous reporter",
     handlerPrefix: "Handler:",
     unassigned: "Unassigned",
     downloadEvidence: "Download Evidence",
@@ -1108,6 +1125,8 @@ export const en: TranslationDict = {
     kpiAbuse: "SOS Abuse Reports",
     kpiAudit: "Recorded Audit Events",
     queueTitle: "Community Responder Verification Queue",
+    queueEmpty:
+      "No responder applications are waiting right now. New applications will appear here for institutional review.",
     rolePrefix: "Role:",
     scopePrefix: "Scope:",
     radiusPrefix: "Radius:",
@@ -1122,6 +1141,8 @@ export const en: TranslationDict = {
     targetPrefix: "Target:",
     reporterPrefix: "Reporter:",
     auditTitle: "Security & Access Audit Log",
+    auditEmpty:
+      "No audit events match this filter yet. Access checks and responder decisions will be recorded here.",
     thTime: "Time",
     thActor: "Actor",
     thAction: "Action",
@@ -1138,7 +1159,7 @@ export const en: TranslationDict = {
       "Strictly aggregated counts by category, general area cluster, and time bucket—no identities, case descriptions, or GPS coordinates.",
     disclosureTitle: "Demonstration Data Disclosure:",
     disclosureBody:
-      "Includes de-identified synthetic demonstration seed records alongside live platform submissions for safe competition showcase. Metrics do not establish guilt or measure prevalence across unreporting populations.",
+      "Trend charts use live submissions only; clearly tagged synthetic demonstration records are excluded. Submissions are not independently verified and do not establish incident prevalence.",
     currentlyShowing: "Currently displaying",
     syntheticWord: "synthetic demo records",
     andWord: "and",
@@ -1154,6 +1175,18 @@ export const en: TranslationDict = {
     chartAreas: "Recurring Area Clusters",
     chartCaseStatus: "Case Review Status",
     reportsUnit: "reports",
+    restricted: "Restricted",
+    publicThresholdNotice:
+      "Detailed totals and trend signals are available only to authorized staff. Public charts suppress groups smaller than five.",
+    trendTitle: "Early-warning review signal",
+    thresholdLabel: "Flag an increase at or above",
+    trendFlag:
+      "Reported volume increased beyond this review threshold. This is a prompt for human review, not a prediction or a finding of wrongdoing.",
+    noTrendFlag:
+      "No increase meets this threshold with enough reports in both periods. This does not mean incidents are absent.",
+    dataQualityTitle: "Data quality and limitations",
+    dataQualityBody:
+      "Counts include submitted reports and are not independently verified. Duplicate reports have not been assessed; synthetic demonstration records are identified separately. Trends describe reports, not the prevalence of incidents.",
   },
 
   settings: {
@@ -1209,5 +1242,9 @@ export const en: TranslationDict = {
     responderCapabilityNotApplied: "Not applied (member only)",
     btnSignOut: "Sign out of this session",
     btnGoLogin: "Sign in or Switch Demo Role",
+    profileNameLabel: "Display name",
+    profileSave: "Save profile",
+    profileSaved: "Profile updated.",
+    profileError: "Could not update your profile.",
   },
 };

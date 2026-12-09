@@ -72,7 +72,9 @@ export async function GET(
       caseStatus: report.caseStatus,
       assignedHandler: report.assignedHandler,
       reporter:
-        report.confidentialityMode === "CONFIDENTIAL_MINIMAL" && !isOwner
+        !report.reporterId
+          ? null
+          : report.confidentialityMode === "CONFIDENTIAL_MINIMAL" && !isOwner
           ? { id: "REDACTED", name: "Confidential Reporter (Minimized)", email: null }
           : report.reporter,
       notes: isStaff
