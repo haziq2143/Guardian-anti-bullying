@@ -6,7 +6,7 @@
 export const ROLES = [
   "MEMBER",
   "CASE_HANDLER",
-  "INSTITUTION_ADMIN",
+  "COMMUNITY_LEADER",
   "SUPER_ADMIN",
 ] as const;
 export type UserRole = (typeof ROLES)[number];
@@ -14,7 +14,7 @@ export type UserRole = (typeof ROLES)[number];
 export const ROLE_LABELS: Record<UserRole, string> = {
   MEMBER: "Anggota GUARDIAN",
   CASE_HANDLER: "Case Handler",
-  INSTITUTION_ADMIN: "Community Administrator",
+  COMMUNITY_LEADER: "Community Leader",
   SUPER_ADMIN: "Platform Super Administrator",
 };
 
@@ -58,8 +58,8 @@ export function buildMemberCapabilities(
     capabilities.push("VERIFIED_RESPONDER");
   }
 
-  // Administrative roles keep their special access in addition to membership,
-  // but that access is enforced separately by canManageCases()/canVerifyResponders().
+  // Administrative roles keep member capabilities; scoped access is enforced
+  // separately by canManageCases(), canManageCommunity(), and canVerifyResponders().
   return capabilities;
 }
 

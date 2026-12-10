@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GUARDIAN — Mode Darurat Offline</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #fff9f0;
+      color: #0f172a;
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .wrap { max-width: 560px; margin: 24px auto; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
+      margin-bottom: 16px;
+    }
+    .alert-card {
+      border: 2px solid #dc2626;
+      background: #fef2f2;
+    }
+    .badge {
+      display: inline-block;
+      background: #dc2626;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    h1 { font-size: 22px; margin: 10px 0 6px; color: #7f1d1d; }
+    h2 { font-size: 15px; margin: 0 0 10px; color: #0f172a; }
+    p { font-size: 13px; color: #334155; margin: 0 0 12px; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    a.call-btn {
+      display: block;
+      text-decoration: none;
+      background: #dc2626;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 14px 12px;
+      border-radius: 14px;
+      text-align: center;
+    }
+    a.call-btn span { display: block; font-size: 11px; font-weight: 500; opacity: 0.92; }
+    a.call-btn.alt { background: #115e59; }
+    ul { margin: 0; padding-left: 18px; font-size: 13px; color: #334155; }
+    li { margin-bottom: 6px; }
+    button.retry {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 12px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card alert-card">
+      <span class="badge">GUARDIAN • Offline Emergency</span>
+      <h1>Koneksi Internet Terputus</h1>
+      <p>
+        Panggilan darurat seluler tetap dapat dilakukan meski tanpa paket data.
+        Jika Anda dalam bahaya fisik langsung, segera hubungi layanan darurat resmi di bawah ini:
+      </p>
+      <div class="grid">
+        <a class="call-btn" href="tel:112">112 <span>Darurat Nasional</span></a>
+        <a class="call-btn" href="tel:110">110 <span>Polisi (POLRI)</span></a>
+        <a class="call-btn alt" href="tel:119">119 <span>Medis / Ambulans</span></a>
+        <a class="call-btn alt" href="tel:129">SAPA 129 <span>KemenPPPA</span></a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Langkah Cepat Saat Tanpa Sinyal / Data</h2>
+      <ul>
+        <li>Menuju tempat ramai, pos satpam, toko, atau fasilitas umum terdekat.</li>
+        <li>Jika sebelumnya Anda mengaktifkan <strong>Timer Check-In Keselamatan</strong>, server GUARDIAN akan tetap memicu SOS otomatis memakai koordinat terakhir Anda.</li>
+        <li>Gunakan fitur <strong>SOS Darurat bawaan HP</strong> (tekan tombol Power 5x) untuk mengirim SMS/panggilan darurat ke kontak darurat perangkat.</li>
+      </ul>
+    </div>
+
+    <button class="retry" onclick="window.location.reload()">Coba Muat Ulang GUARDIAN</button>
+  </div>
+</body>
+</html>

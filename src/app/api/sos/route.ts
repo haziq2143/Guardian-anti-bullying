@@ -7,6 +7,7 @@ import { logAudit } from "@/lib/audit";
 import {
   createAndDispatchSos,
   expireStaleSosSessions,
+  processOverdueSafetyCheckIns,
   serializeSosForViewer,
   SosError,
 } from "@/lib/sos-service";
@@ -18,6 +19,7 @@ export async function GET(req: Request) {
   }
 
   await expireStaleSosSessions();
+  await processOverdueSafetyCheckIns();
 
   // Ordinary users only see their own SOS sessions — never another user's SOS history.
   const sessions = await prisma.sosSession.findMany({
@@ -27,6 +29,7 @@ export async function GET(req: Request) {
     include: {
       dispatches: true,
       acceptedByResponder: { select: { id: true, name: true } },
+      communityAcks: { select: { userId: true, actionType: true } },
     },
   });
 
@@ -78,6 +81,7 @@ export async function POST(req: Request) {
       locationAccuracy: parsed.data.locationAccuracy,
       locationLabel: parsed.data.locationLabel,
       gpsFallbackMode: parsed.data.gpsFallbackMode,
+      silentMode: parsed.data.silentMode,
     });
 
     return NextResponse.json(

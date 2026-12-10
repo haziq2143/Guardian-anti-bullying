@@ -20,6 +20,7 @@ export const en: TranslationDict = {
     safeZone: "Safe Zone",
     recovery: "Recovery",
     community: "Community",
+    supportCommunities: "Support groups",
     settings: "Settings",
     responderConsole: "Responder Console",
     caseTriage: "Case Triage",
@@ -69,13 +70,15 @@ export const en: TranslationDict = {
     copied: "Copied",
     yes: "Yes",
     no: "No",
+    loadMore: "Load more",
+    loadingMore: "Loading more...",
   },
 
   enums: {
     roles: {
       MEMBER: "GUARDIAN Member",
       CASE_HANDLER: "Case Handler",
-      INSTITUTION_ADMIN: "Community Administrator",
+      COMMUNITY_LEADER: "Community Leader",
       SUPER_ADMIN: "Platform Super Administrator",
     },
     verification: {
@@ -314,7 +317,7 @@ export const en: TranslationDict = {
     passwordLabel: "GuardianDemo2026!",
     flowTitle: "Recommended Judge Walkthrough",
     flowSteps:
-      "Member applies -> Admin verifies capability -> Member sends SOS -> Verified responder accepts",
+      "Member submits report/SOS -> Case Handler triages in /cases -> Community Leader runs activities -> Super Admin oversees platform",
     signingIn: "Signing in...",
     activePill: "Active",
     loginFailed: "Demo login failed.",
@@ -322,43 +325,29 @@ export const en: TranslationDict = {
       {
         email: "user@guardian.local",
         label: "GUARDIAN Member",
-        badge: "Requester & Reporter",
-        note: "Trigger SOS NOW / HELP ALERT, report incidents, apply for responder capability",
+        badge: "Member",
+        note: "Send SOS/Help Alert, submit reports, join communities, or apply for optional responder capability",
         redirect: "/",
-      },
-      {
-        email: "pending.responder@guardian.local",
-        label: "Applicant Member",
-        badge: "Pending Verification",
-        note: "Applied as responder: no alerts or coordinates until an administrator verifies",
-        redirect: "/responder",
-      },
-      {
-        email: "responder@guardian.local",
-        label: "Verified Responder",
-        badge: "Nearby Dispatch",
-        note: "Receive nearby alerts, view scoped map, accept or resolve",
-        redirect: "/responder",
       },
       {
         email: "handler@guardian.local",
         label: "Case Handler",
-        badge: "Triage & Patterns",
-        note: "Manage scoped cases, add notes, inspect Pattern Analyzer",
+        badge: "Case Dashboard",
+        note: "Dedicated case dashboard: triage queue, victim safety reviews, notes, and Pattern Analyzer",
         redirect: "/cases",
       },
       {
         email: "admin@guardian.local",
-        label: "Institution Admin",
-        badge: "Governance & Audit",
-        note: "Approve/reject responders, inspect abuse reports & AuditLog",
-        redirect: "/admin",
+        label: "Community Leader",
+        badge: "Own Community",
+        note: "Dedicated community dashboard to manage own community activities and membership",
+        redirect: "/admin/community",
       },
       {
         email: "superadmin@guardian.local",
         label: "Super Admin",
         badge: "Global Scope",
-        note: "Cross-institution governance and platform-wide audit view",
+        note: "Platform dashboard: oversee all communities, verify capabilities, and audit security logs",
         redirect: "/admin",
       },
     ],
@@ -546,7 +535,7 @@ export const en: TranslationDict = {
       "Session safely marked {status} at {time}. Live location sharing stopped immediately and coordinates are revoked from responders.",
     msgUpdated: "Session updated to {status}.",
     msgAbuseLogged:
-      "Safety/abuse concern logged for Institution Admin review.",
+      "Safety/abuse concern logged for Super Admin review.",
     errNetFallback:
       "Network failure reaching GUARDIAN server. Use the 112 / 110 emergency helplines immediately.",
   },
@@ -864,16 +853,16 @@ export const en: TranslationDict = {
   },
 
   learn: {
-    badge: "Prevention & Scenario Education (5 Role Paths)",
-    title: "Practice safe intervention & calm boundary setting",
+    badge: "Prevention Education (5 Role Paths)",
+    title: "Learn through articles and videos",
     subtitle:
-      "Short decision scenarios tailored by community role so everyone knows how to prevent harm safely.",
+      "Read practical guides and watch YouTube safety resources tailored to each community role.",
     completedLabel: "Completed",
     guestNotice:
-      "Feedback shown locally. Sign in to save scenario progress permanently to your profile.",
-    savedNotice: "Scenario completion saved to your learning record.",
+      "This preview is local. Sign in to save article and video progress permanently to your profile.",
+    savedNotice: "Learning progress saved to your record.",
     signInLink: "Sign in",
-    answeredBadge: "Answered",
+    answeredBadge: "Completed",
     recommendedPrefix: "Recommended Practice:",
     alternativePrefix: "Safer Alternative Note:",
     pathCompletedSuffix: "completed",
@@ -1073,7 +1062,7 @@ export const en: TranslationDict = {
   cases: {
     protectedTitle: "Staff Case Management Protected",
     protectedDesc:
-      "Sign in as a Case Handler, Institution Admin, or Super Admin.",
+      "Sign in as a Case Handler or Super Admin.",
     title: "Scoped Case Management & Pattern Triage",
     subtitle:
       "Review confidential submissions inside your authorized scope, distinguish interpersonal conflict from repeated bullying, and log every follow-up.",
@@ -1116,8 +1105,8 @@ export const en: TranslationDict = {
   admin: {
     protectedTitle: "Admin Console Protected",
     protectedDesc:
-      "Sign in with Institution Admin or Super Admin credentials.",
-    title: "Institution Governance, Responder Verification & Audit Trail",
+      "Sign in with Super Admin credentials.",
+    title: "Platform Governance, Responder Verification & Audit Trail",
     subtitle:
       "Simulated institutional verification approves responder readiness without collecting citizen ID numbers, KTP, or passports. Every permission check and status change is audited below.",
     kpiPending: "Pending Verification",

@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getSessionUserFromRequest } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { expireStaleSosSessions, serializeSosForViewer } from "@/lib/sos-service";
+import {
+  expireStaleSosSessions,
+  processOverdueSafetyCheckIns,
+  serializeSosForViewer,
+} from "@/lib/sos-service";
 import { logAudit } from "@/lib/audit";
 
 export async function GET(
@@ -15,6 +19,7 @@ export async function GET(
 
   const { id } = await context.params;
   await expireStaleSosSessions();
+  await processOverdueSafetyCheckIns();
 
   const session = await prisma.sosSession.findUnique({
     where: { id },
@@ -22,6 +27,7 @@ export async function GET(
       dispatches: true,
       user: { select: { name: true, institutionScope: true } },
       acceptedByResponder: { select: { id: true, name: true } },
+      communityAcks: { select: { userId: true, actionType: true } },
     },
   });
 
@@ -29,7 +35,22 @@ export async function GET(
     return NextResponse.json({ error: "SOS session not found." }, { status: 404 });
   }
 
-  const serialized = serializeSosForViewer(session, user);
+  const isTrustedContact =
+    session.userId !== user.id
+      ? Boolean(
+          await prisma.trustedContact.findUnique({
+            where: {
+              ownerId_contactUserId: {
+                ownerId: session.userId,
+                contactUserId: user.id,
+              },
+            },
+            select: { id: true },
+          })
+        )
+      : false;
+
+  const serialized = serializeSosForViewer(session, user, { isTrustedContact });
   if (!serialized) {
     await logAudit({
       actorId: user.id,

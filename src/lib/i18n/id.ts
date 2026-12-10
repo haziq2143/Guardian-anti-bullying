@@ -20,6 +20,7 @@ export const id: TranslationDict = {
     safeZone: "Zona Aman",
     recovery: "Pemulihan",
     community: "Komunitas",
+    supportCommunities: "Komunitas dukungan",
     settings: "Pengaturan",
     responderConsole: "Konsol Responder",
     caseTriage: "Kelola Kasus",
@@ -69,13 +70,15 @@ export const id: TranslationDict = {
     copied: "Tersalin",
     yes: "Ya",
     no: "Tidak",
+    loadMore: "Muat lebih banyak",
+    loadingMore: "Memuat lagi...",
   },
 
   enums: {
     roles: {
       MEMBER: "Anggota GUARDIAN",
       CASE_HANDLER: "Penangan Kasus",
-      INSTITUTION_ADMIN: "Admin Komunitas",
+      COMMUNITY_LEADER: "Ketua Komunitas",
       SUPER_ADMIN: "Super Admin Platform",
     },
     verification: {
@@ -314,7 +317,7 @@ export const id: TranslationDict = {
     passwordLabel: "GuardianDemo2026!",
     flowTitle: "Alur Demonstrasi Disarankan",
     flowSteps:
-      "Anggota mengajukan -> Admin memverifikasi kapabilitas -> Anggota kirim SOS -> Responder terverifikasi menerima",
+      "Anggota lapor/SOS -> Penangan Kasus triase di /cases -> Ketua kelola komunitas -> Super Admin pantau platform",
     signingIn: "Sedang masuk...",
     activePill: "Aktif",
     loginFailed: "Gagal masuk akun demo.",
@@ -322,43 +325,29 @@ export const id: TranslationDict = {
       {
         email: "user@guardian.local",
         label: "Anggota GUARDIAN",
-        badge: "Pemohon & Pelapor",
-        note: "Kirim SOS NOW / HELP ALERT, buat laporan rahasia, ajukan kapabilitas responder",
+        badge: "Anggota",
+        note: "Kirim SOS/Help Alert, buat laporan rahasia, gabung komunitas, atau ajukan kapabilitas responder opsional",
         redirect: "/",
-      },
-      {
-        email: "pending.responder@guardian.local",
-        label: "Anggota Pendaftar",
-        badge: "Menunggu Verifikasi",
-        note: "Mengajukan sebagai responder: belum menerima peringatan atau koordinat hingga admin memverifikasi",
-        redirect: "/responder",
-      },
-      {
-        email: "responder@guardian.local",
-        label: "Responder Terverifikasi",
-        badge: "Siaga Terdekat",
-        note: "Terima peringatan sekitar, lihat peta terlingkup, selesaikan sesi",
-        redirect: "/responder",
       },
       {
         email: "handler@guardian.local",
         label: "Penangan Kasus",
-        badge: "Triase & Pola",
-        note: "Kelola antrean kasus, tambah catatan, tinjau Penganalisis Pola",
+        badge: "Dashboard Kasus",
+        note: "Dashboard khusus kasus: antrean triase, penilaian keselamatan korban, catatan, & Analisis Pola",
         redirect: "/cases",
       },
       {
         email: "admin@guardian.local",
-        label: "Admin Institusi",
-        badge: "Tata Kelola & Audit",
-        note: "Setujui/tolak responder, periksa laporan penyalahgunaan & AuditLog",
-        redirect: "/admin",
+        label: "Ketua Komunitas",
+        badge: "Komunitas Sendiri",
+        note: "Dashboard khusus komunitas untuk kelola kegiatan dan keanggotaan komunitas sendiri",
+        redirect: "/admin/community",
       },
       {
         email: "superadmin@guardian.local",
         label: "Super Admin",
         badge: "Lingkup Global",
-        note: "Pengawasan lintas institusi dan jejak audit menyeluruh",
+        note: "Dashboard platform: pantau semua komunitas, verifikasi kapabilitas, dan audit keamanan",
         redirect: "/admin",
       },
     ],
@@ -861,16 +850,16 @@ export const id: TranslationDict = {
   },
 
   learn: {
-    badge: "Edukasi Pencegahan & Skenario (5 Jalur Peran)",
-    title: "Latih respons aman dan ketegasan tanpa eskalasi",
+    badge: "Edukasi Pencegahan (5 Jalur Peran)",
+    title: "Belajar lewat artikel dan video",
     subtitle:
-      "Skenario singkat berbasis peran komunitas agar setiap orang tahu cara mencegah bahaya secara aman.",
+      "Baca panduan praktis dan tonton sumber keselamatan YouTube yang disesuaikan dengan peran komunitas.",
     completedLabel: "Selesai",
     guestNotice:
-      "Umpan balik tampil secara lokal. Masuk akun untuk menyimpan progres latihan Anda secara permanen.",
-    savedNotice: "Penyelesaian skenario tersimpan pada profil belajar Anda.",
+      "Pratinjau ini bersifat lokal. Masuk akun untuk menyimpan progres artikel dan video secara permanen.",
+    savedNotice: "Progres belajar tersimpan pada profil Anda.",
     signInLink: "Masuk",
-    answeredBadge: "Terjawab",
+    answeredBadge: "Selesai",
     recommendedPrefix: "Praktik Disarankan:",
     alternativePrefix: "Catatan Alternatif Lebih Aman:",
     pathCompletedSuffix: "selesai",
@@ -1070,7 +1059,7 @@ export const id: TranslationDict = {
   cases: {
     protectedTitle: "Manajemen Kasus Staf Terproteksi",
     protectedDesc:
-      "Masuk sebagai Penangan Kasus, Admin Institusi, atau Super Admin.",
+      "Masuk sebagai Penangan Kasus atau Super Admin.",
     title: "Manajemen Kasus Terlingkup & Triase Pola",
     subtitle:
       "Tinjau laporan rahasia sesuai lingkup wewenang Anda, bedakan konflik interpersonal dari perundungan berulang, dan catat setiap tindak lanjut.",
@@ -1113,8 +1102,8 @@ export const id: TranslationDict = {
   admin: {
     protectedTitle: "Konsol Admin Terproteksi",
     protectedDesc:
-      "Masuk menggunakan kredensial Admin Institusi atau Super Admin.",
-    title: "Tata Kelola Institusi, Verifikasi Responder & Jejak Audit",
+      "Masuk menggunakan kredensial Super Admin.",
+    title: "Tata Kelola Platform, Verifikasi Responder & Jejak Audit",
     subtitle:
       "Verifikasi institusional simulasi menilai kesiapan responder tanpa mengumpulkan NIK, KTP, atau paspor. Setiap pemeriksaan izin dan perubahan status dicatat di bawah.",
     kpiPending: "Menunggu Verifikasi",

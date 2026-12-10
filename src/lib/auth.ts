@@ -57,6 +57,8 @@ export interface AuthUser {
   reducedMotion: boolean;
   soundAlertsEnabled: boolean;
   browserNotificationsEnabled: boolean;
+  hasSafePin: boolean;
+  nearbyAlertsEnabled: boolean;
 }
 
 export async function createSessionForUser(userId: string): Promise<{ token: string; expiresAt: Date }> {
@@ -158,6 +160,8 @@ export async function verifySessionToken(token: string): Promise<AuthUser | null
       browserNotificationsEnabled: Boolean(
         session.user.browserNotificationsEnabled
       ),
+      hasSafePin: Boolean(session.user.safePinHash),
+      nearbyAlertsEnabled: Boolean(session.user.nearbyAlertsEnabled),
     };
   } catch {
     return null;
@@ -183,19 +187,23 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 }
 
 export function canVerifyResponders(role: UserRole): boolean {
-  return role === "INSTITUTION_ADMIN" || role === "SUPER_ADMIN";
+  return role === "SUPER_ADMIN";
+}
+
+export function canManageCommunity(role: UserRole): boolean {
+  return role === "COMMUNITY_LEADER" || role === "SUPER_ADMIN";
+}
+
+export function canReviewCommunityProposals(role: UserRole): boolean {
+  return role === "SUPER_ADMIN";
 }
 
 export function canManageCases(role: UserRole): boolean {
-  return (
-    role === "CASE_HANDLER" ||
-    role === "INSTITUTION_ADMIN" ||
-    role === "SUPER_ADMIN"
-  );
+  return role === "CASE_HANDLER" || role === "SUPER_ADMIN";
 }
 
 export function canViewAuditLogs(role: UserRole): boolean {
-  return role === "INSTITUTION_ADMIN" || role === "SUPER_ADMIN";
+  return role === "SUPER_ADMIN";
 }
 
 /**

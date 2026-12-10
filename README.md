@@ -1,46 +1,64 @@
 # GUARDIAN — Anti-Bullying & Community Protection Platform
 
-GUARDIAN is a full-stack community safety, bullying prevention, confidential incident reporting, case triage, and verified nearby SOS alerting web application built with **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Prisma ORM**, **SQLite**, and **Leaflet / OpenStreetMap**.
+> **IT Competition 2026 (Web Development) — Politeknik Negeri Indramayu**  
+> **Tema Utama:** *Empowering Innovation Through Technology*  
+> **Subtema:** **Pelayanan Publik** *(turut mendukung Pendidikan & Literasi keselamatan komunitas)*
 
-Every account is an **Anggota GUARDIAN (GUARDIAN Member)**. Being a responder is an optional, verified capability layered on top of membership — not an account type, and never a separate registration path. Members can always send their own SOS and submit reports, including while they are verified responders.
+GUARDIAN is a full-stack community safety, bullying prevention, confidential/anonymous incident reporting, case triage, recovery support, and verified nearby SOS alerting web application built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4**, **Prisma ORM**, **SQLite / PostgreSQL-ready**, and **Leaflet / OpenStreetMap**.
+
+Every account is an **Anggota GUARDIAN (GUARDIAN Member)**. Being a responder, prevention volunteer, or education expert is an optional, administrator-verified capability layered on top of membership — never a separate registration path. Members can always send their own SOS and submit reports, including while they are verified responders.
 
 ---
 
-## Five Integrated Protection Pillars
+## Eight Integrated Protection Modules
 
-1. **SOS Nearby (`/sos` & `/responder`)**
-   - Two clearly separated tiers: **SOS NOW** (immediate physical threat) and **HELP ALERT** (urgent safety assistance / accompaniment).
-   - Captures browser GPS with explicit pre-share privacy acknowledgment, automatic fallback to **Manual Approximate Landmark (`MANUAL_APPROX`)** if GPS is denied/unavailable, and visible offline official emergency contacts (**112**, **110**, **SAPA 129**, **118/119**).
-   - Proximity Haversine discovery of **verified + available responder capability holders** sorted by distance, using a configurable platform radius (`RESPONDER_SEARCH_RADIUS_KM`, default `10 km`, capped at `50 km`) intersected with each responder's own coverage radius. No institution/campus filter is applied.
-   - Honest fallback: if the member shares no consented coordinates, or no verified available responder is inside the effective radius, the session becomes `UNANSWERED` with clear next-step guidance instead of leaking coordinates to unverified or off-duty accounts.
-   - Server-enforced 10-state machine (`CREATED` -> `DISPATCHING` -> `RESPONDER_NOTIFIED` -> `ACCEPTED` -> `ASSISTANCE_IN_PROGRESS` -> `RESOLVED` / `CANCELLED` / `EXPIRED` / `UNANSWERED` / `ESCALATED`), SSE live updates (`/api/sos/stream`), duplicate-active-SOS prevention, atomic concurrent acceptance locking, 30-minute auto-expiry, and immediate coordinate redaction upon resolution/cancellation/expiry.
+1. **GUARDIAN Pulse — Anti-Coercion SOS & Nearby Community Protection (`/sos`, `/responder`, `/settings`)**
+   - Two clearly separated tiers: **SOS NOW** (immediate physical threat) and **HELP ALERT** (urgent safety assistance / accompaniment), plus installable **PWA Manifest** (`/manifest.webmanifest` with 1-tap `Quick SOS` home-screen shortcut).
+   - **3-Layer Anti-Coercion Protection:**
+     - *Layer 1 (Zero-Touch Dead-Man's Switch):* **Safety Check-In Timer** (`/api/sos/check-in`) auto-escalates an SOS on the server using last recorded coordinates if overdue without confirmation — even if the phone is taken or powered off.
+     - *Layer 2 (Discreet Triggers):* **Camouflage Study Notes Mode + 5-Tap Discreet Trigger** and optional **Shake-to-SOS** (`DeviceMotionEvent`) fire Silent SOS with zero flash and zero audio.
+     - *Layer 3 (Server-Enforced Asymmetric Duress PIN):* Optional **Safe PIN** & **Duress PIN** in `/settings`. Entering Duress PIN shows a convincing `CANCELLED` screen on the victim's phone and hides the session from nearby regular members, while silently escalating (`duressActive = true`, 2-hour TTL) for **Trusted Contacts** & **Verified Responders**.
+   - **Continuous Live GPS Breadcrumbs & 3-Channel Distribution:** Streams live GPS updates (`PATCH /api/sos/[id]/location`, up to 25 breadcrumbs) while preserving last-known coordinates if signal drops (`signalStale` indicator), distributing simultaneously to: (1) **Trusted Contacts** (1–3 family/local friends with **Remote Rescue Card**: Google Maps, nearest Police/Hospital to the victim's coordinates, and copyable 110/112 dispatch script for *anak rantau*), (2) **Verified Responders** (Haversine geo-dispatch), and (3) **All Opted-In Nearby Regular Members** (coarse area + approximate distance only, 3D safe bystander tips, and `"Saya Siaga Membantu"` acknowledgment — zero special role required).
+   - Server-enforced 10-state machine (`CREATED` -> `DISPATCHING` -> `RESPONDER_NOTIFIED` -> `ACCEPTED` -> `ASSISTANCE_IN_PROGRESS` -> `RESOLVED` / `CANCELLED` / `EXPIRED` / `UNANSWERED` / `ESCALATED`), live SSE stream (`/api/sos/stream`) with per-tick session re-verification and automatic 4-second polling fallback, duplicate-active-SOS prevention, atomic concurrent acceptance locking, auto-expiry, and immediate coordinate redaction upon resolution/cancellation/expiry.
 
-2. **Safe Confidential Reporting (`/report`)**
-   - Guided incident intake covering 7 categories (`PHYSICAL`, `VERBAL`, `PSYCHOLOGICAL`, `SOCIAL_EXCLUSION`, `CYBERBULLYING`, `SEXUAL_HARASSMENT`, `OTHER_SAFETY`) and distinguishing **Interpersonal Conflict** from **Repeated Bullying / Harassment**.
-   - Supports `CONFIDENTIAL_IDENTIFIED` and `CONFIDENTIAL_MINIMAL` (minimized reporter identity in staff queue) with explicit non-absolute confidentiality acknowledgment.
-   - Optional evidence upload (`PNG`, `JPEG`, `WEBP`, `PDF`, <= 2 MB) verified via MIME + magic bytes and stored outside `public/` under `storage/evidence/`, downloadable only via authorized `/api/reports/[id]/evidence` with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
+2. **Witness Mode — Safe Confidential & Anonymous Reporting (`/report`)**
+   - Guided 4-step incident intake covering 7 categories (`PHYSICAL`, `VERBAL`, `PSYCHOLOGICAL`, `SOCIAL_EXCLUSION`, `CYBERBULLYING`, `SEXUAL_HARASSMENT`, `OTHER_SAFETY`), reporter relationship (`SELF`, `WITNESS`, `FAMILY`, `OTHER`), and distinguishing **Interpersonal Conflict** from **Repeated Bullying / Harassment**.
+   - Supports `CONFIDENTIAL_IDENTIFIED`, `CONFIDENTIAL_MINIMAL` (minimized reporter identity in staff queue), and `ANONYMOUS` (no account link stored in report, case notes, or audit logs; status follow-up via a hashed one-time access code at `/api/reports/follow-up`).
+   - Optional evidence upload (`PNG`, `JPEG`, `WEBP`, `PDF`, <= 2 MB) verified via MIME + magic bytes, SHA-256 hashed at receipt, verified on every download, stored outside `public/` (local disk or private S3/R2), and downloadable only via authorized `/api/reports/[id]/evidence`.
 
-3. **Practical Support Center (`/support`)**
-   - Situation-filtered trauma-informed guides (physical threat, verbal/psychological/exclusion, cyberbullying, witness/bystander intervention, factual evidence preservation, emergency escalation) paired with direct emergency hotlines and clear non-replacement medical/legal disclaimers.
+3. **Practical Support Center & Discreet Safety Controls (`/support`)**
+   - Situation-filtered trauma-informed guides paired with direct emergency hotlines and clear non-replacement medical/legal disclaimers, plus global **Quick Exit** and **Hide Screen** (`Shift+Esc` / double-`Esc`) controls.
 
-4. **Prevention & Scenario Education (`/learn`)**
-   - Five role-tailored interactive learning paths (*Experiencing Bullying*, *Witnesses & Peers*, *Parents & Supporters*, *Educators & Staff*, *General Community*) with scenario progress persisted in Prisma (`POST /api/education/progress`).
+4. **Safe Zone Directory (`/safe-zone`)**
+   - Administrator-verified directory of official protection, healthcare, security, and social services with source links and verification dates, community facility suggestion workflow (`/admin/safe-zones`), and external map search with clear non-verification disclaimers.
 
-5. **Scoped Case Triage, Rule-Based Pattern Analyzer & Insights (`/cases`, `/admin`, `/insights`)**
-   - Case Handlers & Institution Admins review scoped cases, classify conflict vs bullying, assign handlers, record status updates vs staff-only `INTERNAL_NOTE`s, and inspect transparent rule-based pattern grouping (`/api/patterns`) that explicitly **never assigns guilt or ranks individuals**.
-   - Admins review platform-wide **Responder Capability Applications** (`PENDING` -> `VERIFIED` / `REJECTED` / `SUSPENDED`) without collecting government citizen IDs, plus SOS Abuse Reports and Security Audit Logs (`/api/admin/audit`).
-   - Public `/insights` displays strictly de-identified aggregate statistics explicitly disclosed as combining seeded synthetic demo records with live submissions.
+5. **Recovery Journey (`/recovery`)**
+   - Strictly private, voluntary mood check-ins and personal journal notes accessible only to the owning member (exportable as JSON and deletable individually or in full), plus copyable cyberbullying take-down request templates.
+
+6. **GUARDIAN Academy — Prevention Education (`/learn`)**
+   - Five audience-tailored article and video collections (*Experiencing Bullying*, *Witnesses & Peers*, *Parents & Supporters*, *Educators & Staff*, *General Community*) with saved completion progress.
+   - Members may submit articles for moderation; administrators and approved prevention volunteers or education experts may submit articles and validated YouTube videos embedded via `youtube-nocookie.com`.
+   - Prevention volunteer (`/admin/volunteers`) and education expert (`/admin/education/contributors`) are separate administrator-verified capabilities.
+
+7. **Community Network & Support Communities (`/community` & `/communities`)**
+   - Members can apply as prevention volunteers or education experts, join scheduled prevention activities (attendance verified by leaders/admins), join active support communities, and propose new local support communities requiring 5 endorsements from other accounts before Super Admin approves creation and appoints a Community Leader separately.
+
+8. **Case Transparency, Pattern Analyzer & Early Warning Insights (`/cases`, `/admin`, `/insights`)**
+   - Case Handlers review scoped cases, record mandatory human **Victim Safety Reviews** for third-party reports, assign handlers, record staff-only `INTERNAL_NOTE`s vs reporter-visible `FOLLOW_UP`s, and inspect transparent rule-based pattern grouping (`/api/patterns`) that explicitly **never assigns guilt or ranks individuals**.
+   - `SUPER_ADMIN` uses `/admin` for platform-wide responder/volunteer/expert/safe-zone/education/community governance, reviewing SOS abuse reports (`/api/admin/abuse/[id]`), and inspecting audit logs. `COMMUNITY_LEADER` uses `/admin/community` exclusively for their own community's members and activities.
+   - Public `/insights` displays strictly de-identified aggregate trends computed from live submissions only with a minimum privacy threshold of `>= 5` (excluding synthetic demo records from public charts), alongside an Annual Transparency Report summary in EN and ID.
 
 ---
 
 ## Unified Membership & Responder Capability Model
 
-- **Single identity:** `User.role` is `MEMBER | CASE_HANDLER | INSTITUTION_ADMIN | SUPER_ADMIN`; registration always creates a `MEMBER` in `GENERAL_COMMUNITY`.
+- **Roles:** `User.role` is `MEMBER | CASE_HANDLER | COMMUNITY_LEADER | SUPER_ADMIN`; registration always creates a `MEMBER` in `GENERAL_COMMUNITY`.
 - **Optional capability:** `/responder` lets a member apply, accept the ethics and safety protocol, and enter `PENDING`. Only an administrator can move the separate `ResponderProfile` to `VERIFIED`; `REJECTED` and `SUSPENDED` profiles are never dispatchable and can be reapplied after rejection.
 - **Availability:** the duty toggle exists only for verified capability holders. Pending, rejected, or suspended profiles are forced off-duty by the server.
 - **No privilege inversion:** responders keep all member rights (send SOS, submit reports) and may decline a request. Being `VERIFIED` grants alert access, never administrative case access.
 - **Coordinates stay private:** victim coordinates are returned only to the accepted responder on that active session. Unverified, off-duty, non-dispatched, and non-participating accounts receive none.
-- **Case administration is separate:** `CASE_HANDLER`, `INSTITUTION_ADMIN`, and `SUPER_ADMIN` keep scoped case access. `GENERAL_COMMUNITY` cases are visible platform-wide to staff where appropriate, and `SUPER_ADMIN` sees all scopes. Institution scope no longer influences SOS dispatch.
+- **Case administration is separate:** `CASE_HANDLER` receives scoped case access and `SUPER_ADMIN` sees all scopes. A Community Leader can manage only their appointed community and has no access to case, evidence, audit, responder-verification, or victim-location data. Institution scope no longer influences SOS dispatch.
+- **Community membership:** accounts can join active communities, and proposal endorsers become members on approval. Leaders can manage membership and activities only within their community.
 
 ---
 
@@ -58,6 +76,7 @@ Default `.env` variables:
 - `DATABASE_URL="file:./dev.db"` (Prisma resolves relative to `prisma/schema.prisma`, creating `prisma/dev.db`)
 - `SESSION_SECRET="replace-with-32-plus-char-random-secret-key"`
 - `NEXT_PUBLIC_APP_NAME="GUARDIAN"`
+- `NEXT_PUBLIC_ENABLE_DEMO_LOGIN="true"` (set to `false` in production to hide the one-click demo role switcher)
 - `RESPONDER_SEARCH_RADIUS_KM="10"` (platform-wide geo discovery radius; the effective radius is `min(platform radius, responder.radiusKm)` and the platform value is capped at `50 km`)
 - `TRUST_PROXY_HEADERS="false"` (set to `true` only behind a trusted reverse proxy; otherwise `X-Forwarded-For`/`X-Real-IP` are ignored for rate limiting)
 - `ENABLE_HSTS="false"` (set to `true` on HTTPS deployments to emit `Strict-Transport-Security`)
@@ -71,7 +90,7 @@ npx prisma generate
 npx prisma db push
 npm run db:seed
 ```
-> **Upgrading an existing database:** `prisma/migrations/20261207000000_unified_membership/migration.sql` performs the safe unified-membership upgrade (role collapse, general-community scope, responder capability columns, forced off-duty for non-verified profiles, orphan-profile cleanup). Run the SQL with `sqlite3 prisma/dev.db < prisma/migrations/20261207000000_unified_membership/migration.sql`, then `npx prisma db push` to confirm the schema is in sync.
+> **Upgrading an existing database:** for a database created by the previous `prisma db push` setup, run `sqlite3 prisma/dev.db < prisma/migrations/20261210000000_community_governance/migration.sql`, then `npx prisma db push` and `npx prisma generate`. This migration renames legacy institution-admin roles and creates their community records without deleting users or activities. Fresh databases can use the regular `db push` and seed commands above.
 
 ### 3. Run in Development or Production
 ```bash
@@ -86,10 +105,22 @@ Open `http://localhost:3000`.
 ```bash
 npm run typecheck   # next typegen + tsc --noEmit
 npm run lint        # ESLint (Next.js core-web-vitals + TypeScript)
-npm test            # vitest run (19-scenario unified membership & security suite)
+npm test            # vitest run (28-scenario membership, anti-coercion SOS, privacy, governance & security suite)
+npm run test:e2e    # Playwright demo flows (uses isolated prisma/e2e.db)
+npm run test:e2e:full # build + Playwright demo flows
 npm run build       # next build
 npm run db:cleanup  # optional: prune expired sessions & stale rate-limit buckets
 ```
+
+## Team Workflow
+
+- Catat setiap pekerjaan sebagai GitHub Issue, lalu bagi satu Issue kepada satu penanggung jawab.
+- Kerjakan melalui branch dan Pull Request; jangan push langsung ke `main`.
+- Minta minimal satu review rekan tim dan tunggu CI lulus sebelum merge.
+- Gunakan [panduan kontribusi](./CONTRIBUTING.md), [template bug](./.github/ISSUE_TEMPLATE/bug_report.yml), [template fitur](./.github/ISSUE_TEMPLATE/feature_request.yml), dan [template Pull Request](./.github/pull_request_template.md).
+- Maintainer dapat membuat GitHub Project dengan kolom `Backlog`, `Ready`, `In Progress`, `Review`, dan `Done`. Aturan perlindungan branch diatur di GitHub repository settings.
+
+> **Deployment:** see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for a VPS + SQLite + Caddy walkthrough, the serverless/Postgres + S3 option, backups, and a post-deploy checklist.
 
 ---
 
@@ -104,22 +135,23 @@ All seeded accounts use the password: **`GuardianDemo2026!`** (and are also avai
 | `MEMBER` + `VERIFIED` responder capability | `responder@guardian.local` | Verified and available at `-6.2005, 106.8170` (5 km coverage) |
 | `MEMBER` + `VERIFIED` responder capability | `responder2@guardian.local` | Second verified responder at `-6.2020, 106.8190` (5 km coverage) |
 | `CASE_HANDLER` | `handler@guardian.local` | Scoped case queue, notes, pattern analyzer |
-| `INSTITUTION_ADMIN` | `admin@guardian.local` | Platform-wide responder capability review, abuse reports, audit logs |
-| `SUPER_ADMIN` | `superadmin@guardian.local` | Global governance across all case scopes |
+| `COMMUNITY_LEADER` | `admin@guardian.local` | Community dashboard for own community activities and membership |
+| `SUPER_ADMIN` | `superadmin@guardian.local` | Platform dashboard for global management, responder review, abuse reports, and audits |
 
 ---
 
 ## Competition Demo Flow (Synthetic Data Scenario)
 
-> **Synthetic Data Disclosure:** The 6 seeded incident reports (`GRD-2026-1001` through `GRD-2026-1006`) are synthetic demonstration records and are visibly badged in both `/cases` and `/insights`.
+> **Synthetic Data Disclosure:** The 6 seeded incident reports (`GRD-2026-1001` through `GRD-2026-1006`) are synthetic demonstration records, are visibly badged in `/cases`, and are excluded from public `/insights` trend charts (which only display live de-identified aggregates meeting the minimum privacy threshold of `>= 5`). The seed script also populates verified official Safe Zone entries, upcoming prevention activities, moderated learning articles, and an open community proposal for immediate evaluation.
 
 1. **Unified Registration & Pending Capability (`pending.responder@guardian.local`):** Every account is a member. From `/responder`, apply to become a responder, accept the ethics and safety protocol, and observe `PENDING` status with availability locked off. `/api/responder/alerts` returns `403`, and no SOS coordinates are ever exposed.
-2. **Admin Capability Approval (`admin@guardian.local`):** Open `/admin` -> review the pending capability application platform-wide -> approve it. `ResponderProfile.verificationStatus` becomes `VERIFIED`, availability is unlocked, and `RESPONDER_VERIFIED` is written to `AuditLog`. Rejection keeps the member account intact and allows reapplication later.
-3. **Geo SOS Lifecycle (`user@guardian.local` -> `responder@guardian.local`):**
+2. **Admin Capability Approval (`superadmin@guardian.local`):** Open the platform dashboard at `/admin` -> review the pending capability application platform-wide -> approve it. `ResponderProfile.verificationStatus` becomes `VERIFIED`, availability is unlocked, and `RESPONDER_VERIFIED` is written to `AuditLog`. Rejection keeps the member account intact and allows reapplication later.
+3. **Support Community Proposal:** Open `/communities` as a member, submit a proposal, and have five other accounts endorse it. Super Admin can approve the community and appoint its proposer separately from `/admin/community/proposals`.
+4. **Geo SOS Lifecycle (`user@guardian.local` -> `responder@guardian.local`):**
    - Open `/sos`, keep the demo coordinates or test **Deny / Manual Landmark**, check the privacy disclosure, and press **SOS NOW**.
    - Dispatch is distance-ranked across all verified + available responders within the effective radius, with no institution filter. Verified responder opens `/responder`, sees the approximate distance and **Accept & View Location** -> Leaflet map renders the active pin only after acceptance.
    - A second verified responder can decline; the requester can resolve. Requester marks **Resolved (Stop Sharing)** -> session enters terminal `RESOLVED`, `locationSharingEndedAt` is recorded, and responder location access closes.
-4. **Confidential Reporting & Case Triage (`user@guardian.local` -> `handler@guardian.local`):**
+5. **Confidential Reporting & Case Triage (`user@guardian.local` -> `handler@guardian.local`):**
    - Open `/report`, submit a `CONFIDENTIAL_MINIMAL` report with PNG/PDF evidence -> tracking code `GRD-2026-...` issued.
    - Sign in as Case Handler (`/cases`) -> reporter identity shows `Confidential Reporter (Minimized)`, add an `INTERNAL_NOTE` (hidden from reporter) and `FOLLOW_UP` (visible to reporter), and review explainable keyword/area clusters in the Pattern Analyzer.
-5. **Auditability (`admin@guardian.local`):** Open `/admin` to inspect recorded `SUCCESS`, `DENIED`, and `RATE_LIMITED` security events alongside `/insights` aggregate metrics.
+6. **Auditability (`superadmin@guardian.local`):** Open `/admin` to inspect recorded `SUCCESS`, `DENIED`, and `RATE_LIMITED` security events alongside `/insights` aggregate metrics.

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Download, Heart, Lock, ShieldCheck, Trash2 } from "lucide-react";
+import { Copy, Download, Heart, Lock, ShieldCheck, Trash2 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { PageSkeleton } from "@/components/LoadingSkeleton";
@@ -31,6 +31,7 @@ export default function RecoveryPage() {
   const [journal, setJournal] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiedPlatform, setCopiedPlatform] = useState<string | null>(null);
 
   const copy = locale === "id"
     ? {
@@ -227,6 +228,71 @@ export default function RecoveryPage() {
           )}
         </section>
       </div>
+
+      <section className="g-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="g-section-title">
+              {locale === "id" ? "Bantuan penghapusan konten" : "Take-down assistance"}
+            </h2>
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
+              {locale === "id"
+                ? "Simpan bukti sebelum membatasi akun atau melaporkan konten. Penghapusan sepenuhnya keputusan platform."
+                : "Preserve evidence before blocking or reporting. Removal is decided by each platform."}
+            </p>
+          </div>
+          <ShieldCheck className="h-5 w-5 text-teal-700" />
+        </div>
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          {["Instagram", "TikTok", "Facebook", "YouTube", "X", "Telegram"].map((platform) => {
+            const template = locale === "id"
+              ? `Saya mengalami ${"cyberbullying"} atau konten yang tidak pantas dari akun ini. Saya memerlukan peninjauan segera, perlindungan privasi, dan penghapusan konten yang melanggar. Buktinya telah disimpan secara aman.`
+              : `I am experiencing cyberbullying or harmful content from this account. I request urgent review, privacy protection, and removal of content that violates the rules. Evidence has been preserved securely.`;
+            return (
+              <div key={platform} className="rounded-xl border border-slate-200 bg-[#fffdf9] p-4">
+                <p className="text-sm font-bold text-slate-900">{platform}</p>
+                <p className="mt-2 line-clamp-3 text-xs leading-5 text-slate-600">{template}</p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard?.writeText(template);
+                      setCopiedPlatform(platform);
+                      notify(
+                        locale === "id"
+                          ? `Teks laporan ${platform} disalin.`
+                          : `${platform} report text copied.`,
+                        "success"
+                      );
+                      window.setTimeout(() => {
+                        setCopiedPlatform((cur) => (cur === platform ? null : cur));
+                      }, 2000);
+                    } catch {
+                      notify(
+                        locale === "id"
+                          ? "Tidak dapat menyalin teks. Salin secara manual."
+                          : "Unable to copy automatically. Please copy manually.",
+                        "error"
+                      );
+                    }
+                  }}
+                  className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 transition hover:bg-slate-50"
+                >
+                  <Copy className="h-4 w-4" />
+                  {copiedPlatform === platform
+                    ? locale === "id" ? "Tersalin!" : "Copied!"
+                    : locale === "id" ? "Salin teks laporan" : "Copy report text"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-950">
+          {locale === "id"
+            ? "Jangan membagikan kembali gambar intim atau materi anak. Untuk ancaman seksual atau sextortion, hubungi layanan darurat dan staf berwenang."
+            : "Do not re-share intimate images or child sexual abuse material. For sexual threats or sextortion, contact emergency services and authorized safeguarding staff."}
+        </p>
+      </section>
 
       <section className="g-panel-sky p-5 sm:p-6">
         <h2 className="g-section-title">{copy.resources}</h2>

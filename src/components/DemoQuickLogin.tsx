@@ -6,6 +6,9 @@ import { ArrowUpRight, KeyRound, ShieldCheck } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { usePreferences } from "./PreferencesProvider";
 
+const DEMO_LOGIN_ENABLED =
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== "false";
+
 export function DemoQuickLogin({
   onSuccessRedirect = true,
 }: {
@@ -16,6 +19,10 @@ export function DemoQuickLogin({
   const router = useRouter();
   const [busyEmail, setBusyEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  if (!DEMO_LOGIN_ENABLED) {
+    return null;
+  }
 
   const handleQuickLogin = async (
     email: string,
@@ -90,7 +97,7 @@ export function DemoQuickLogin({
         </p>
       )}
 
-      <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
+      <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-4">
         {t.demo.accounts.map((acc) => {
           const isCurrent = user?.email === acc.email;
           return (

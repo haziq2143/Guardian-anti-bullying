@@ -55,6 +55,7 @@ export interface TranslationDict {
     safeZone: string;
     recovery: string;
     community: string;
+    supportCommunities: string;
     settings: string;
     responderConsole: string;
     caseTriage: string;
@@ -103,6 +104,8 @@ export interface TranslationDict {
     copied: string;
     yes: string;
     no: string;
+    loadMore: string;
+    loadingMore: string;
   };
 
   enums: {

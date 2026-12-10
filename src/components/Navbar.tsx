@@ -19,7 +19,6 @@ import {
   Settings,
   Shield,
   ShieldCheck,
-  UserCheck,
   Users,
   X,
   Heart,
@@ -34,16 +33,8 @@ export function Navbar() {
   const { t, locale, updatePreferences } = usePreferences();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Every member can open the responder area to apply or check status.
-  // Verified capability is read from responderVerificationStatus, not a role.
-  const canOpenResponder =
-    user?.role === "MEMBER" || Boolean(user?.responderVerificationStatus);
-  const isStaff =
-    user?.role === "CASE_HANDLER" ||
-    user?.role === "INSTITUTION_ADMIN" ||
-    user?.role === "SUPER_ADMIN";
-  const isAdmin =
-    user?.role === "INSTITUTION_ADMIN" || user?.role === "SUPER_ADMIN";
+  // Every signed-in account remains eligible to apply for responder capability.
+  const canOpenResponder = Boolean(user);
 
   const publicItems = [
     { href: "/", label: t.nav.overview, icon: LayoutDashboard },
@@ -51,6 +42,7 @@ export function Navbar() {
     { href: "/support", label: t.nav.support, icon: HeartHandshake },
     { href: "/learn", label: t.nav.learn, icon: BookOpen },
     { href: "/insights", label: t.nav.insights, icon: BarChart3 },
+    { href: "/communities", label: t.nav.supportCommunities, icon: HeartHandshake },
   ];
 
   const resourceItems = [
@@ -59,20 +51,64 @@ export function Navbar() {
     { href: "/community", label: t.nav.community, icon: Users },
   ];
 
+  const primaryWorkspaceLink =
+    user?.role === "CASE_HANDLER"
+      ? {
+          href: "/cases",
+          label: locale === "id" ? "Dashboard Kasus" : "Case Dashboard",
+          icon: ShieldCheck,
+        }
+      : user?.role === "SUPER_ADMIN"
+        ? {
+            href: "/admin",
+            label: locale === "id" ? "Dashboard Admin" : "Admin Dashboard",
+            icon: LayoutDashboard,
+          }
+        : user?.role === "COMMUNITY_LEADER"
+          ? {
+              href: "/admin/community",
+              label: locale === "id" ? "Dashboard Komunitas" : "Community Dashboard",
+              icon: LayoutDashboard,
+            }
+          : null;
+
   const roleItems = [
     ...(canOpenResponder
       ? [{ href: "/responder", label: t.nav.responderConsole, icon: Radio }]
       : []),
-    ...(isStaff
-      ? [{ href: "/cases", label: t.nav.caseTriage, icon: ShieldCheck }]
+    ...(user?.role === "CASE_HANDLER"
+      ? [{
+          href: "/cases",
+          label: locale === "id" ? "Dashboard Penangan Kasus" : "Case Handler dashboard",
+          icon: ShieldCheck,
+        }]
       : []),
-    ...(isAdmin
-      ? [
-          { href: "/admin", label: t.nav.adminAudit, icon: UserCheck },
-          { href: "/admin/safe-zones", label: t.nav.safeZoneReview, icon: MapPin },
-          { href: "/admin/volunteers", label: t.nav.volunteerReview, icon: Users },
-          { href: "/admin/community", label: t.nav.communityActivityReview, icon: Users },
-        ]
+    ...(user?.role === "SUPER_ADMIN"
+      ? [{
+          href: "/admin",
+          label: locale === "id" ? "Dashboard Super Admin" : "Platform dashboard",
+          icon: LayoutDashboard,
+        }]
+      : []),
+    ...(user?.role === "COMMUNITY_LEADER"
+      ? [{
+          href: "/admin/community",
+          label: locale === "id" ? "Dashboard komunitas" : "Community dashboard",
+          icon: LayoutDashboard,
+        }]
+      : []),
+  ];
+  const mobileNavigationGroups = [
+    {
+      label: locale === "id" ? "NAVIGASI UTAMA" : "MAIN NAVIGATION",
+      items: publicItems,
+    },
+    {
+      label: locale === "id" ? "LAYANAN KOMUNITAS" : "COMMUNITY SERVICES",
+      items: resourceItems,
+    },
+    ...(roleItems.length > 0
+      ? [{ label: t.nav.roleWorkspace, items: roleItems }]
       : []),
   ];
 
@@ -87,6 +123,15 @@ export function Navbar() {
       preferredLanguage: locale === "en" ? "id" : "en",
     });
   };
+
+  if (
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/cases" ||
+    pathname.startsWith("/cases/")
+  ) {
+    return null;
+  }
 
   return (
     <>
@@ -120,7 +165,7 @@ export function Navbar() {
 
         <div className="border-b border-slate-200/90 bg-[#fff9f0]/95 backdrop-blur-md">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="flex min-w-0 items-center gap-7">
+            <div className="flex min-w-0 items-center gap-4">
               <Link
                 href="/"
                 className="group flex shrink-0 items-center gap-3 text-slate-950"
@@ -141,16 +186,18 @@ export function Navbar() {
 
               <nav
                 aria-label={t.nav.primaryNavAria}
-                className="hidden items-center gap-1 xl:flex"
+                className="hidden items-center gap-0 xl:flex"
               >
                 {publicItems.map((item) => {
-                  const active = pathname === item.href;
+                  const active =
+                    pathname === item.href ||
+                    pathname.startsWith(`${item.href}/`);
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
                       aria-current={active ? "page" : undefined}
-                      className={`relative rounded-lg px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.1em] transition ${
+                      className={`relative whitespace-nowrap rounded-lg px-1 py-2.5 text-[10px] font-bold uppercase tracking-[0.08em] transition ${
                         active
                           ? "bg-white/75 text-slate-950"
                           : "text-slate-600 hover:bg-white/60 hover:text-slate-950"
@@ -171,9 +218,18 @@ export function Navbar() {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              {primaryWorkspaceLink && (
+                <Link
+                  href={primaryWorkspaceLink.href}
+                  className="hidden items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#426477] px-2.5 py-2.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white shadow-sm transition hover:bg-[#344e5b] sm:inline-flex"
+                >
+                  <primaryWorkspaceLink.icon className="h-3.5 w-3.5 shrink-0" />
+                  {primaryWorkspaceLink.label}
+                </Link>
+              )}
               <Link
                 href="/sos"
-                className={`group hidden items-center gap-2 rounded-lg px-3.5 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] shadow-sm transition active:scale-[0.98] sm:inline-flex ${
+                className={`group hidden items-center gap-2 rounded-lg px-2.5 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] shadow-sm transition active:scale-[0.98] sm:inline-flex 2xl:px-3.5 ${
                   pathname === "/sos"
                     ? "bg-red-700 text-white ring-2 ring-red-200"
                     : "bg-red-600 text-white hover:bg-red-700"
@@ -262,11 +318,46 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* Workspace rail keeps member tools separate from public modules. */}
-        {roleItems.length > 0 && (
-          <div className="hidden border-b border-slate-200 bg-[#e5efe5]/80 xl:block">
-            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-1.5 sm:px-6">
+        {/* Secondary desktop rail: community services (always reachable) + role workspace. */}
+        <div className="hidden border-b border-slate-200 bg-[#e5efe5]/80 lg:block">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-1.5 sm:px-6">
+            <nav
+              aria-label={
+                locale === "id" ? "Layanan komunitas" : "Community services"
+              }
+              className="flex items-center gap-3"
+            >
+              <span className="g-eyebrow text-[9px] text-slate-500">
+                {locale === "id" ? "LAYANAN" : "SERVICES"}
+              </span>
+              <div className="flex items-center gap-1">
+                {resourceItems.map((item) => {
+                  const active =
+                    pathname === item.href ||
+                    pathname.startsWith(`${item.href}/`);
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.1em] transition ${
+                        active
+                          ? "bg-[#426477] text-white"
+                          : "text-slate-700 hover:bg-white/60 hover:text-slate-950"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </nav>
+
+            {roleItems.length > 0 && (
               <div className="flex items-center gap-3">
+                <span className="h-3.5 w-px bg-slate-300" />
                 <span className="g-eyebrow text-[9px] text-slate-500">
                   {t.nav.roleWorkspace}
                 </span>
@@ -291,18 +382,18 @@ export function Navbar() {
                     );
                   })}
                 </div>
-              </div>
-              {user && (
-                <span className="text-[10px] font-medium text-slate-500">
-                  {t.nav.membershipPrefix}{" "}
-                  <span className="font-bold text-slate-800">
-                    {t.enums.roles[user.role]}
+                {user && (
+                  <span className="hidden text-[10px] font-medium text-slate-500 2xl:inline">
+                    {t.nav.membershipPrefix}{" "}
+                    <span className="font-bold text-slate-800">
+                      {t.enums.roles[user.role]}
+                    </span>
                   </span>
-                </span>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
-        )}
+        </div>
 
         <AnimatePresence>
           {mobileOpen && (
@@ -333,30 +424,53 @@ export function Navbar() {
                     <AlertTriangle className="h-4 w-4" />
                     {t.nav.sosNearby}
                   </Link>
-                  {[
-                    ...publicItems,
-                    ...resourceItems,
-                    ...roleItems,
-                    { href: "/settings", label: t.nav.settings, icon: Settings },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    const active = pathname === item.href;
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => setMobileOpen(false)}
-                        className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.1em] ${
-                          active
-                            ? "border-teal-700 bg-teal-50 text-teal-950"
-                            : "border-slate-200 bg-white/40 text-slate-700"
-                        }`}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        {item.label}
-                      </Link>
-                    );
-                  })}
+                  {mobileNavigationGroups.map((group) => (
+                    <section key={group.label} className="col-span-2 space-y-1.5">
+                      <h2 className="g-eyebrow px-1 text-[9px] text-slate-500">
+                        {group.label}
+                      </h2>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {group.items.map((item) => {
+                          const Icon = item.icon;
+                          const active =
+                            pathname === item.href ||
+                            pathname.startsWith(`${item.href}/`);
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              onClick={() => setMobileOpen(false)}
+                              className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.1em] ${
+                                active
+                                  ? "border-teal-700 bg-teal-50 text-teal-950"
+                                  : "border-slate-200 bg-white/40 text-slate-700"
+                              }`}
+                            >
+                              <Icon className="h-4 w-4 shrink-0" />
+                              {item.label}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                  <section className="col-span-2 space-y-1.5">
+                    <h2 className="g-eyebrow px-1 text-[9px] text-slate-500">
+                      {locale === "id" ? "PREFERENSI" : "PREFERENCES"}
+                    </h2>
+                    <Link
+                      href="/settings"
+                      onClick={() => setMobileOpen(false)}
+                      className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.1em] ${
+                        pathname === "/settings"
+                          ? "border-teal-700 bg-teal-50 text-teal-950"
+                          : "border-slate-200 bg-white/40 text-slate-700"
+                      }`}
+                    >
+                      <Settings className="h-4 w-4 shrink-0" />
+                      {t.nav.settings}
+                    </Link>
+                  </section>
                 </div>
 
                 <div className="flex items-center justify-between border-t border-slate-200 pt-3">

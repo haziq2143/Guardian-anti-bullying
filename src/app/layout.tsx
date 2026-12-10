@@ -6,6 +6,8 @@ import { PreferencesProvider } from "@/components/PreferencesProvider";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { DiscreetSafetyControls } from "@/components/DiscreetSafetyControls";
+import { GlobalEmergencyAlertBanner } from "@/components/GlobalEmergencyAlertBanner";
+import { PwaRegistrar } from "@/components/PwaRegistrar";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -40,6 +42,8 @@ export default function RootLayout({
         </a>
         <AuthProvider>
           <PreferencesProvider>
+            <PwaRegistrar />
+            <GlobalEmergencyAlertBanner />
             <Navbar />
             <main id="main-content" tabIndex={-1} className="flex-1">
               {children}

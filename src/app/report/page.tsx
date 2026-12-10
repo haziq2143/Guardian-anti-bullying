@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CheckCircle2,
@@ -19,6 +19,8 @@ import {
   CLASSIFICATION_TYPES,
   INCIDENT_CATEGORIES,
 } from "@/lib/constants";
+
+const REPORT_PAGE_SIZE = 10;
 
 interface MyReportItem {
   id: string;
@@ -43,6 +45,9 @@ export default function SafeReportPage() {
   const { t, locale, notify } = usePreferences();
 
   const [reports, setReports] = useState<MyReportItem[]>([]);
+  const [reportTotal, setReportTotal] = useState(0);
+  const [reportCursor, setReportCursor] = useState<string | null>(null);
+  const [reportsLoadingMore, setReportsLoadingMore] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [category, setCategory] = useState("VERBAL");
   const [classificationType, setClassificationType] =
@@ -67,19 +72,102 @@ export default function SafeReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [successCode, setSuccessCode] = useState<string | null>(null);
   const [anonymousSubmitted, setAnonymousSubmitted] = useState(false);
+  const [anonymousAccessCode, setAnonymousAccessCode] = useState<string | null>(null);
+  const [followUpCode, setFollowUpCode] = useState("");
+  const [followUpAccessCode, setFollowUpAccessCode] = useState("");
+  const [followUpResult, setFollowUpResult] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const previousStepRef = useRef(step);
 
-  const loadReports = useCallback(async () => {
-    if (!user) return;
-    const res = await fetch("/api/reports", { cache: "no-store" });
-    if (res.ok) {
-      const data = (await res.json()) as { reports: MyReportItem[] };
-      setReports(data.reports);
-    }
-  }, [user]);
+  // On small screens the next step can start above the viewport. Bring the
+  // form back into view without hijacking the very first render.
+  useEffect(() => {
+    if (previousStepRef.current === step) return;
+    previousStepRef.current = step;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches
+      ? "auto"
+      : "smooth";
+    formRef.current?.scrollIntoView({ behavior, block: "start" });
+  }, [step]);
+
+  const loadReports = useCallback(
+    async (options?: { append?: boolean; cursor?: string | null }) => {
+      if (!user) return;
+      const params = new URLSearchParams({ limit: String(REPORT_PAGE_SIZE) });
+      if (options?.cursor) params.set("cursor", options.cursor);
+      const res = await fetch(`/api/reports?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        reports: MyReportItem[];
+        total?: number;
+        nextCursor?: string | null;
+      };
+      setReports((current) => {
+        if (!options?.append) return data.reports;
+        const seen = new Set(current.map((report) => report.id));
+        return [
+          ...current,
+          ...data.reports.filter((report) => !seen.has(report.id)),
+        ];
+      });
+      setReportTotal(data.total ?? data.reports.length);
+      setReportCursor(data.nextCursor ?? null);
+    },
+    [user]
+  );
 
   useEffect(() => {
     void loadReports();
   }, [loadReports]);
+
+  const loadMoreReports = async () => {
+    if (!reportCursor || reportsLoadingMore) return;
+    setReportsLoadingMore(true);
+    try {
+      await loadReports({ append: true, cursor: reportCursor });
+    } finally {
+      setReportsLoadingMore(false);
+    }
+  };
+
+  const checkAnonymousFollowUp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setFollowUpResult(null);
+    try {
+      const res = await fetch("/api/reports/follow-up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          trackingCode: followUpCode,
+          accessCode: followUpAccessCode,
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        report?: {
+          trackingCode: string;
+          caseStatus: string;
+          priority: string;
+          followUps: { content: string; createdAt: string }[];
+        };
+      };
+      if (!res.ok || !data.report) {
+        throw new Error(data.error ?? "Follow-up could not be found.");
+      }
+      const followUpText = data.report.followUps
+        .map((item) => item.content)
+        .join("\n");
+      setFollowUpResult(
+        `${data.report.trackingCode} · ${data.report.caseStatus} · ${data.report.priority}` +
+        (followUpText ? `\n${followUpText}` : "")
+      );
+    } catch (err) {
+      setFollowUpResult(err instanceof Error ? err.message : "Follow-up could not be found.");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,7 +205,7 @@ export default function SafeReportPage() {
       });
       const data = (await res.json()) as {
         error?: string;
-        report?: { trackingCode: string };
+        report?: { trackingCode: string; anonymousAccessCode?: string };
       };
       if (!res.ok) {
         setError(data.error ?? t.common.networkError);
@@ -126,6 +214,7 @@ export default function SafeReportPage() {
 
       const code = data.report?.trackingCode ?? "SUBMITTED";
       setSuccessCode(code);
+      setAnonymousAccessCode(data.report?.anonymousAccessCode ?? null);
       setAnonymousSubmitted(confidentialityMode === "ANONYMOUS");
       notify(`${t.report.successPrefix} ${code}`, "success");
       setDescription("");
@@ -194,6 +283,8 @@ export default function SafeReportPage() {
 
       <div className="grid items-start gap-8 lg:grid-cols-12">
         <form
+          id="report-form"
+          ref={formRef}
           onSubmit={handleSubmit}
           className="g-card space-y-5 p-5 sm:p-6 lg:col-span-7"
         >
@@ -252,6 +343,12 @@ export default function SafeReportPage() {
               </code>
               </div>
               {anonymousSubmitted && <p className="mt-2 leading-5">{t.report.successAnonymous}</p>}
+              {anonymousAccessCode && (
+                <p className="mt-2 leading-5">
+                  {locale === "id" ? "Kode akses rahasia sekali pemakaian:" : "One-time secret access code:"}{" "}
+                  <code className="rounded bg-white px-2 py-0.5 font-mono font-bold">{anonymousAccessCode}</code>
+                </p>
+              )}
             </div>
           )}
 
@@ -701,7 +798,7 @@ export default function SafeReportPage() {
         {user ? <section className="space-y-4 lg:col-span-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-lg font-semibold text-slate-900">
-              {t.report.myReportsTitle} ({reports.length})
+              {t.report.myReportsTitle} ({reportTotal})
             </h2>
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
               <Info className="h-3.5 w-3.5" /> {t.report.privateBadge}
@@ -721,8 +818,9 @@ export default function SafeReportPage() {
               </p>
             </div>
           ) : (
-            reports.map((r) => (
-              <div key={r.id} className="g-card space-y-3 p-5">
+            <>
+              {reports.map((r) => (
+                <div key={r.id} className="g-card space-y-3 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="rounded-lg bg-teal-50 px-2.5 py-1 font-mono text-xs font-bold text-teal-900">
                     {r.trackingCode}
@@ -766,16 +864,53 @@ export default function SafeReportPage() {
                   </div>
                 )}
               </div>
-            ))
+              ))}
+              {reportCursor && (
+                <button
+                  type="button"
+                  onClick={() => void loadMoreReports()}
+                  disabled={reportsLoadingMore}
+                  className="w-full rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs font-semibold text-teal-900 transition hover:bg-teal-100 disabled:opacity-60"
+                >
+                  {reportsLoadingMore
+                    ? t.common.loadingMore
+                    : `${t.common.loadMore} (${reports.length} / ${reportTotal})`}
+                </button>
+              )}
+            </>
           )}
-        </section> : (
-          <aside className="g-card space-y-3 p-5 lg:col-span-5">
-            <p className="text-sm font-bold text-slate-900">{t.report.anonymousTitle}</p>
-            <p className="text-sm leading-6 text-slate-700">{t.report.anonymousNoFollowUp}</p>
-            <Link href="/login" className="inline-flex min-h-10 items-center rounded-xl border border-teal-700 px-4 py-2 text-sm font-bold text-teal-900 hover:bg-teal-50">
-              {t.nav.signIn}
-            </Link>
-          </aside>
+          </section> : (
+            <aside className="g-card space-y-3 p-5 lg:col-span-5">
+              <p className="text-sm font-bold text-slate-900">{t.report.anonymousTitle}</p>
+              <p className="text-sm leading-6 text-slate-700">
+                {locale === "id"
+                  ? "Gunakan kode referensi dan kode akses rahasia untuk melihat status serta follow-up anonim."
+                  : "Use your reference code and secret access code to check status and anonymous follow-ups."}
+              </p>
+              <form onSubmit={checkAnonymousFollowUp} className="space-y-2">
+                <input
+                  value={followUpCode}
+                  onChange={(event) => setFollowUpCode(event.target.value)}
+                  placeholder={locale === "id" ? "Kode referensi" : "Reference code"}
+                  className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
+                />
+                <input
+                  type="password"
+                  value={followUpAccessCode}
+                  onChange={(event) => setFollowUpAccessCode(event.target.value)}
+                  placeholder={locale === "id" ? "Kode akses rahasia" : "Secret access code"}
+                  className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
+                />
+                <button type="submit" className="min-h-11 w-full rounded-xl bg-teal-800 px-4 text-sm font-bold text-white">
+                  {locale === "id" ? "Periksa status" : "Check status"}
+                </button>
+              </form>
+              {followUpResult && (
+                <pre role="status" className="whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                  {followUpResult}
+                </pre>
+              )}
+            </aside>
         )}
       </div>
     </PageTransition>

@@ -24,6 +24,8 @@ const reviewSchema = z.object({
   sourceUrl: z.string().trim().url().max(500)
     .refine((value) => value.startsWith("https://") || value.startsWith("http://"))
     .optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
 }).refine(
   (value) => value.decision !== undefined || Object.keys(value).some((key) => key !== "reviewNote"),
   { message: "Provide a review decision or facility information to update." }

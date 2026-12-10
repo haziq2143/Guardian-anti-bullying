@@ -23,6 +23,8 @@ export interface ClientUser {
   reducedMotion: boolean;
   soundAlertsEnabled: boolean;
   browserNotificationsEnabled: boolean;
+  hasSafePin?: boolean;
+  nearbyAlertsEnabled?: boolean;
 }
 
 interface AuthContextValue {

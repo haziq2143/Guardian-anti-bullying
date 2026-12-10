@@ -1,11 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowUpRight, Phone, Shield } from "lucide-react";
 import { usePreferences } from "./PreferencesProvider";
 
 export function Footer() {
+  const pathname = usePathname();
   const { t } = usePreferences();
+
+  if (
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/cases" ||
+    pathname.startsWith("/cases/")
+  ) {
+    return null;
+  }
 
   const modules = [
     { href: "/sos", label: t.nav.sosNearby },

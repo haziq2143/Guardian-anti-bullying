@@ -50,7 +50,13 @@ export async function POST(
   const { id: activityId } = await context.params;
   const activity = await prisma.preventionActivity.findUnique({
     where: { id: activityId },
-    select: { id: true, status: true, startsAt: true, institutionScope: true },
+    select: {
+      id: true,
+      status: true,
+      startsAt: true,
+      institutionScope: true,
+      communityId: true,
+    },
   });
   if (!activity) {
     return NextResponse.json({ error: "Activity not found." }, { status: 404 });
@@ -70,7 +76,20 @@ export async function POST(
     if (activity.status !== "PUBLISHED" || activity.startsAt <= new Date()) {
       return NextResponse.json({ error: "This activity is not open for registration." }, { status: 409 });
     }
-    if (
+    if (activity.communityId) {
+      const membership = await prisma.communityMembership.findUnique({
+        where: {
+          communityId_userId: {
+            communityId: activity.communityId,
+            userId: user.id,
+          },
+        },
+        select: { id: true },
+      });
+      if (!membership) {
+        return NextResponse.json({ error: "Join this community before registering for its activities." }, { status: 403 });
+      }
+    } else if (
       user.institutionScope !== GENERAL_COMMUNITY_SCOPE &&
       user.institutionScope !== activity.institutionScope
     ) {

@@ -8,6 +8,7 @@ import {
 import { analyzeIncidentPatterns } from "@/lib/pattern-analyzer";
 import { isSameOriginMutation, getRateLimitClientKey } from "@/lib/security";
 import { hashPassword } from "@/lib/auth";
+import { extractYouTubeVideoId } from "@/lib/youtube";
 import { DICTIONARIES, formatTemplate } from "@/lib/i18n";
 
 // Auth handlers
@@ -17,12 +18,29 @@ import { POST as logoutPost } from "@/app/api/auth/logout/route";
 import { GET as meGet } from "@/app/api/auth/me/route";
 
 // SOS handlers
-import { POST as sosCreatePost } from "@/app/api/sos/route";
+import { GET as sosGet, POST as sosCreatePost } from "@/app/api/sos/route";
 import { GET as sosDetailGet } from "@/app/api/sos/[id]/route";
 import { POST as sosRespondPost } from "@/app/api/sos/[id]/respond/route";
 import { POST as sosTransitionPost } from "@/app/api/sos/[id]/transition/route";
 import { POST as sosAbusePost } from "@/app/api/sos/[id]/abuse/route";
+import { PATCH as sosLocationPatch } from "@/app/api/sos/[id]/location/route";
+import { POST as sosCommunityAckPost } from "@/app/api/sos/[id]/community-ack/route";
+import { GET as sosNearbyGet } from "@/app/api/sos/nearby/route";
+import {
+  GET as sosCheckInGet,
+  POST as sosCheckInPost,
+  PATCH as sosCheckInPatch,
+} from "@/app/api/sos/check-in/route";
 import { GET as sosStreamGet } from "@/app/api/sos/stream/route";
+import {
+  GET as userSafetyGet,
+  PATCH as userSafetyPatch,
+} from "@/app/api/user/safety/route";
+import {
+  GET as trustedContactsGet,
+  POST as trustedContactsPost,
+  DELETE as trustedContactsDelete,
+} from "@/app/api/user/trusted-contacts/route";
 
 // Responder & Admin handlers
 import { GET as responderAlertsGet } from "@/app/api/responder/alerts/route";
@@ -36,6 +54,17 @@ import { GET as adminAuditGet } from "@/app/api/admin/audit/route";
 
 // Reports, Cases, Patterns, Insights handlers
 import { GET as reportsGet, POST as reportsPost } from "@/app/api/reports/route";
+import { POST as anonymousFollowUpPost } from "@/app/api/reports/follow-up/route";
+import {
+  GET as educationResourcesGet,
+  PATCH as educationResourcesPatch,
+  POST as educationResourcesPost,
+} from "@/app/api/education/resources/route";
+import { POST as expertApplicationPost } from "@/app/api/community/expert/route";
+import {
+  GET as expertApplicationsGet,
+  PATCH as expertApplicationReviewPatch,
+} from "@/app/api/admin/education/contributors/route";
 import { GET as reportByIdGet } from "@/app/api/reports/[id]/route";
 import { GET as reportEvidenceGet } from "@/app/api/reports/[id]/evidence/route";
 import { GET as casesGet } from "@/app/api/cases/route";
@@ -71,7 +100,27 @@ import { PATCH as adminCommunityActivityPatch } from "@/app/api/admin/community/
 import { PATCH as adminCommunityParticipantPatch } from "@/app/api/admin/community/participants/[id]/route";
 import { GET as communityActivitiesGet } from "@/app/api/community/activities/route";
 import { POST as communityActivityRegistrationPost } from "@/app/api/community/activities/[id]/registration/route";
+import { GET as communitiesGet } from "@/app/api/communities/route";
+import { POST as communityMembershipPost } from "@/app/api/communities/[id]/membership/route";
+import { POST as communityProposalPost } from "@/app/api/community-proposals/route";
+import { POST as communityProposalEndorsementPost } from "@/app/api/community-proposals/[id]/endorsement/route";
+import { PATCH as reviewCommunityProposal } from "@/app/api/admin/community/proposals/route";
+import { PATCH as appointCommunityLeader } from "@/app/api/admin/community/proposals/[id]/leader/route";
 import { PATCH as profilePatch } from "@/app/api/user/profile/route";
+import { PATCH as adminAbuseReviewPatch } from "@/app/api/admin/abuse/[id]/route";
+import {
+  GET as adminCommunityDetailGet,
+  PATCH as adminCommunityGovernancePatch,
+} from "@/app/api/admin/communities/[id]/route";
+import {
+  GET as caseHandlerApplyGet,
+  POST as caseHandlerApplyPost,
+} from "@/app/api/community/case-handler/route";
+import {
+  GET as adminCaseHandlersGet,
+  PATCH as adminCaseHandlersPatch,
+} from "@/app/api/admin/case-handlers/route";
+import { GET as adminCaseHandlerCvGet } from "@/app/api/admin/case-handlers/[id]/cv/route";
 
 const DEMO_PASSWORD = "GuardianDemo2026!";
 const TEST_RUN_TAG = Date.now().toString(36);
@@ -81,7 +130,10 @@ const createdSosIds: string[] = [];
 const createdReportIds: string[] = [];
 const createdSafeZoneIds: string[] = [];
 const createdCommunityActivityIds: string[] = [];
+const createdCommunityProposalIds: string[] = [];
+const createdCommunityIds: string[] = [];
 const createdEvidencePaths: string[] = [];
+const createdLearningResourceIds: string[] = [];
 
 function extractCookieHeader(res: Response): string {
   const setCookie = res.headers.get("set-cookie");
@@ -148,7 +200,7 @@ async function registerMember(
 
 async function createDirectUser(
   label: string,
-  role: "MEMBER" | "INSTITUTION_ADMIN",
+  role: "MEMBER" | "COMMUNITY_LEADER",
   institutionScope: string
 ): Promise<{ email: string; userId: string }> {
   const email = `${label}.${TEST_RUN_TAG}@guardian.local`;
@@ -276,7 +328,7 @@ beforeAll(async () => {
   });
   await prisma.user.update({
     where: { email: "admin@guardian.local" },
-    data: { role: "INSTITUTION_ADMIN", institutionScope: "CAMPUS_MAIN" },
+    data: { role: "COMMUNITY_LEADER", institutionScope: "CAMPUS_MAIN" },
   });
   await prisma.user.update({
     where: { email: "handler@guardian.local" },
@@ -332,6 +384,21 @@ afterAll(async () => {
   if (createdCommunityActivityIds.length > 0) {
     await prisma.preventionActivity.deleteMany({
       where: { id: { in: createdCommunityActivityIds } },
+    });
+  }
+  if (createdCommunityProposalIds.length > 0) {
+    await prisma.communityProposal.deleteMany({
+      where: { id: { in: createdCommunityProposalIds } },
+    });
+  }
+  if (createdCommunityIds.length > 0) {
+    await prisma.community.deleteMany({
+      where: { id: { in: createdCommunityIds } },
+    });
+  }
+  if (createdLearningResourceIds.length > 0) {
+    await prisma.learningResource.deleteMany({
+      where: { id: { in: createdLearningResourceIds } },
     });
   }
   if (createdUserEmails.length > 0) {
@@ -602,7 +669,7 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     expect(pendingAlerts.status).toBe(403);
 
     // Administrator approval only promotes the capability record.
-    const adminCookie = await loginCookie("admin@guardian.local");
+    const adminCookie = await loginCookie("superadmin@guardian.local");
     const approve = await adminVerifyPost(
       jsonReq(
         `http://localhost/api/admin/responders/${applicant.userId}/verify`,
@@ -1232,6 +1299,8 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     createdEvidencePaths.push(storedPath);
     expect(storedPath).not.toContain(path.join("public", ""));
     expect((await fs.stat(storedPath)).size).toBe(pngBytes.length);
+    expect(dbRep.evidenceSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(dbRep.evidenceReceivedAt).toBeInstanceOf(Date);
 
     // Unsupported file type rejected.
     const badForm = new FormData();
@@ -1526,8 +1595,13 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     );
     expect(malformed.status).toBe(400);
 
-    // Admin audit contains success, denial, and rate-limit outcomes.
-    const adminCookie = await loginCookie("admin@guardian.local");
+    // Audit access is reserved for Super Admin.
+    const communityLeaderCookie = await loginCookie("admin@guardian.local");
+    const deniedAudit = await adminAuditGet(
+      jsonReq("http://localhost/api/admin/audit", "GET", undefined, communityLeaderCookie)
+    );
+    expect(deniedAudit.status).toBe(403);
+    const adminCookie = await loginCookie("superadmin@guardian.local");
     const audit = await adminAuditGet(
       jsonReq("http://localhost/api/admin/audit", "GET", undefined, adminCookie)
     );
@@ -1876,7 +1950,7 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     };
     expect(beforeJson.locations.some((item) => item.id === submittedJson.location.id)).toBe(false);
 
-    const adminCookie = await loginCookie("admin@guardian.local");
+    const adminCookie = await loginCookie("superadmin@guardian.local");
     const approved = await adminSafeZonePatch(
       jsonReq(
         `http://localhost/api/admin/safe-zones/${submittedJson.location.id}`,
@@ -1936,7 +2010,17 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     };
     expect(submittedJson.application.status).toBe("PENDING");
 
-    const adminCookie = await loginCookie("admin@guardian.local");
+    const communityLeaderCookie = await loginCookie("admin@guardian.local");
+    const leaderReview = await adminVolunteerPatch(
+      jsonReq(
+        "http://localhost/api/admin/volunteers",
+        "PATCH",
+        { id: submittedJson.application.id, decision: "APPROVED" },
+        communityLeaderCookie
+      )
+    );
+    expect(leaderReview.status).toBe(403);
+    const adminCookie = await loginCookie("superadmin@guardian.local");
     const reviewed = await adminVolunteerPatch(
       jsonReq(
         "http://localhost/api/admin/volunteers",
@@ -1982,6 +2066,7 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     };
 
     const adminCookie = await loginCookie("admin@guardian.local");
+    const superCookie = await loginCookie("superadmin@guardian.local");
     const forbiddenQueue = await adminCommunityActivitiesGet(
       jsonReq("http://localhost/api/admin/community/activities", "GET", undefined, applicant.cookie)
     );
@@ -2008,6 +2093,13 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     expect(created.status).toBe(201);
     const createdJson = (await created.json()) as { activity: { id: string } };
     createdCommunityActivityIds.push(createdJson.activity.id);
+    const community = await prisma.community.findUniqueOrThrow({
+      where: { leaderId: (await prisma.user.findUniqueOrThrow({ where: { email: "admin@guardian.local" } })).id },
+      select: { id: true },
+    });
+    await prisma.communityMembership.create({
+      data: { communityId: community.id, userId: applicant.userId },
+    });
 
     const blockedRegistration = await communityActivityRegistrationPost(
       jsonReq(
@@ -2025,7 +2117,7 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
         "http://localhost/api/admin/volunteers",
         "PATCH",
         { id: pendingJson.application.id, decision: "APPROVED" },
-        adminCookie
+        superCookie
       )
     );
     expect(approved.status).toBe(200);
@@ -2160,6 +2252,146 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     expect(adminQueue.status).toBe(200);
   });
 
+  it("20. Community proposals require five other accounts and separate leader appointment", async () => {
+    const proposer = await registerMember("community.proposer", "Community Proposal Author");
+    const supporters = await Promise.all(
+      Array.from({ length: 5 }, (_, index) =>
+        registerMember(`community.supporter.${index + 1}`, `Community Supporter ${index + 1}`)
+      )
+    );
+    const submitted = await communityProposalPost(
+      jsonReq(
+        "http://localhost/api/community-proposals",
+        "POST",
+        {
+          name: "Riverside Support Circle",
+          area: "Riverside District",
+          proposal:
+            "Create a welcoming peer community where people affected by bullying can find safe information, trusted adults, and practical prevention activities.",
+        },
+        proposer.cookie
+      )
+    );
+    expect(submitted.status).toBe(201);
+    const submittedJson = (await submitted.json()) as { proposal: { id: string } };
+    createdCommunityProposalIds.push(submittedJson.proposal.id);
+
+    const ownEndorsement = await communityProposalEndorsementPost(
+      jsonReq(
+        `http://localhost/api/community-proposals/${submittedJson.proposal.id}/endorsement`,
+        "POST",
+        { action: "SUPPORT" },
+        proposer.cookie
+      ),
+      { params: Promise.resolve({ id: submittedJson.proposal.id }) }
+    );
+    expect(ownEndorsement.status).toBe(403);
+
+    const superCookie = await loginCookie("superadmin@guardian.local");
+    const prematureApproval = await reviewCommunityProposal(
+      jsonReq(
+        "http://localhost/api/admin/community/proposals",
+        "PATCH",
+        {
+          id: submittedJson.proposal.id,
+          communityDecision: "APPROVED",
+          leaderDecision: "DECLINED",
+        },
+        superCookie
+      )
+    );
+    expect(prematureApproval.status).toBe(409);
+
+    for (const supporter of supporters) {
+      const endorsement = await communityProposalEndorsementPost(
+        jsonReq(
+          `http://localhost/api/community-proposals/${submittedJson.proposal.id}/endorsement`,
+          "POST",
+          { action: "SUPPORT" },
+          supporter.cookie
+        ),
+        { params: Promise.resolve({ id: submittedJson.proposal.id }) }
+      );
+      expect(endorsement.status).toBe(200);
+    }
+
+    const approvals = await reviewCommunityProposal(
+      jsonReq(
+        "http://localhost/api/admin/community/proposals",
+        "PATCH",
+        {
+          id: submittedJson.proposal.id,
+          communityDecision: "APPROVED",
+          leaderDecision: "DECLINED",
+          reviewNote: "Community approved; leader appointment deferred.",
+        },
+        superCookie
+      )
+    );
+    expect(approvals.status).toBe(200);
+    const approvedJson = (await approvals.json()) as {
+      proposal: { communityId: string; leaderDecision: string };
+    };
+    createdCommunityIds.push(approvedJson.proposal.communityId);
+    expect(approvedJson.proposal.leaderDecision).toBe("DECLINED");
+
+    const community = await prisma.community.findUniqueOrThrow({
+      where: { id: approvedJson.proposal.communityId },
+      select: { leaderId: true, scope: true },
+    });
+    expect(community.leaderId).toBeNull();
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: proposer.userId } })).role).toBe("MEMBER");
+    expect(
+      await prisma.communityMembership.count({
+        where: { communityId: approvedJson.proposal.communityId },
+      })
+    ).toBe(6);
+
+    const appointed = await appointCommunityLeader(
+      jsonReq(
+        `http://localhost/api/admin/community/proposals/${submittedJson.proposal.id}/leader`,
+        "PATCH",
+        { decision: "APPOINTED" },
+        superCookie
+      ),
+      { params: Promise.resolve({ id: submittedJson.proposal.id }) }
+    );
+    expect(appointed.status).toBe(200);
+    const promotedUser = await prisma.user.findUniqueOrThrow({ where: { id: proposer.userId } });
+    expect(promotedUser.role).toBe("COMMUNITY_LEADER");
+    expect(promotedUser.institutionScope).toBe(community.scope);
+
+    const publicCommunities = await communitiesGet(
+      jsonReq("http://localhost/api/communities", "GET")
+    );
+    const publicJson = (await publicCommunities.json()) as {
+      communities: { id: string; memberCount: number }[];
+    };
+    expect(publicJson.communities.find((item) => item.id === approvedJson.proposal.communityId)?.memberCount).toBe(6);
+
+    const joiner = await registerMember("community.joiner", "Community Joiner");
+    const joined = await communityMembershipPost(
+      jsonReq(
+        `http://localhost/api/communities/${approvedJson.proposal.communityId}/membership`,
+        "POST",
+        { action: "JOIN" },
+        joiner.cookie
+      ),
+      { params: Promise.resolve({ id: approvedJson.proposal.communityId }) }
+    );
+    expect(joined.status).toBe(200);
+    const leaveLeader = await communityMembershipPost(
+      jsonReq(
+        `http://localhost/api/communities/${approvedJson.proposal.communityId}/membership`,
+        "POST",
+        { action: "LEAVE" },
+        proposer.cookie
+      ),
+      { params: Promise.resolve({ id: approvedJson.proposal.communityId }) }
+    );
+    expect(leaveLeader.status).toBe(409);
+  });
+
   it("17. Anonymous reporting creates no reporter identity and remains visible to scoped staff", async () => {
     const submitted = await reportsPost(
       jsonReq("http://localhost/api/reports", "POST", {
@@ -2176,7 +2408,7 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     );
     expect(submitted.status).toBe(201);
     const responseJson = (await submitted.json()) as {
-      report: { trackingCode: string; confidentialityMode: string };
+      report: { trackingCode: string; confidentialityMode: string; anonymousAccessCode: string };
     };
     expect(responseJson.report.confidentialityMode).toBe("ANONYMOUS");
     const stored = await prisma.incidentReport.findUniqueOrThrow({
@@ -2185,6 +2417,16 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     createdReportIds.push(stored.id);
     expect(stored.reporterId).toBeNull();
     expect(stored.institutionScope).toBe("GENERAL_COMMUNITY");
+    expect(stored.anonymousAccessHash).toBeTruthy();
+    expect(stored.anonymousAccessHash).not.toBe(responseJson.report.anonymousAccessCode);
+
+    const followUp = await anonymousFollowUpPost(
+      jsonReq("http://localhost/api/reports/follow-up", "POST", {
+        trackingCode: responseJson.report.trackingCode,
+        accessCode: responseJson.report.anonymousAccessCode,
+      })
+    );
+    expect(followUp.status).toBe(200);
 
     const handlerCookie = await loginCookie("handler@guardian.local");
     const queue = await casesGet(
@@ -2218,5 +2460,1104 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     expect(updatedJson.user.id).toBe(member.userId);
     expect(updatedJson.user.name).toBe("Updated Display Name");
     expect(member.json.user.role).toBe("MEMBER");
+  });
+
+  it("19. Education articles require review; verified contributors can approve and videos require verified access", async () => {
+    const author = await registerMember("learning.author", "Learning Author");
+    const reviewer = await registerMember("learning.reviewer", "Learning Reviewer");
+    const reviewerUser = await prisma.user.findUniqueOrThrow({ where: { id: reviewer.userId } });
+    await prisma.preventionVolunteerApplication.create({
+      data: {
+        userId: reviewerUser.id,
+        motivation: "Approved volunteer for education content review testing.",
+        status: "APPROVED",
+      },
+    });
+
+    const article = await educationResourcesPost(
+      jsonReq("http://localhost/api/education/resources", "POST", {
+        title: "How to seek support safely",
+        summary: "A practical guide to documenting repeated bullying and asking trusted staff for help.",
+        content: "When bullying repeats, write down dates and what happened. Keep evidence private and unedited. Talk with a trusted adult or authorized staff member. If you are in immediate danger, move to a staffed place and call local emergency services. Do not confront anyone alone or post accusations publicly.",
+        category: "experiencing",
+        language: "en",
+        type: "ARTICLE",
+      }, author.cookie)
+    );
+    expect(article.status).toBe(201);
+    const articleJson = (await article.json()) as { resource: { id: string; status: string } };
+    createdLearningResourceIds.push(articleJson.resource.id);
+    expect(articleJson.resource.status).toBe("PENDING");
+
+    const deniedVideo = await educationResourcesPost(
+      jsonReq("http://localhost/api/education/resources", "POST", {
+        title: "Bullying prevention video",
+        summary: "Video explaining safe and respectful prevention practices for young people.",
+        category: "experiencing",
+        language: "en",
+        type: "VIDEO",
+        youtubeUrl: "https://youtu.be/dQw4w9WgXcQ",
+      }, author.cookie)
+    );
+    expect(deniedVideo.status).toBe(403);
+
+    const video = await educationResourcesPost(
+      jsonReq("http://localhost/api/education/resources", "POST", {
+        title: "Video: bullying prevention",
+        summary: "A video explaining safe and respectful prevention practices for young people.",
+        category: "experiencing",
+        language: "en",
+        type: "VIDEO",
+        youtubeUrl: "https://youtu.be/dQw4w9WgXcQ",
+      }, reviewer.cookie)
+    );
+    expect(video.status).toBe(201);
+    const videoJson = (await video.json()) as { resource: { id: string } };
+    createdLearningResourceIds.push(videoJson.resource.id);
+    expect(extractYouTubeVideoId("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(extractYouTubeVideoId("https://youtube.com.attacker.invalid/embed/dQw4w9WgXcQ")).toBeNull();
+
+    const ownReview = await educationResourcesPatch(
+      jsonReq("http://localhost/api/education/resources", "PATCH", {
+        id: videoJson.resource.id,
+        decision: "PUBLISHED",
+      }, reviewer.cookie)
+    );
+    expect(ownReview.status).toBe(403);
+
+    const selfReview = await educationResourcesPatch(
+      jsonReq("http://localhost/api/education/resources", "PATCH", {
+        id: articleJson.resource.id,
+        decision: "PUBLISHED",
+      }, author.cookie)
+    );
+    expect(selfReview.status).toBe(403);
+
+    const publish = await educationResourcesPatch(
+      jsonReq("http://localhost/api/education/resources", "PATCH", {
+        id: articleJson.resource.id,
+        decision: "PUBLISHED",
+      }, reviewer.cookie)
+    );
+    expect(publish.status).toBe(200);
+    const publicFeed = await educationResourcesGet(
+      new Request("http://localhost/api/education/resources?category=experiencing&language=en")
+    );
+    const publicJson = (await publicFeed.json()) as { published: { id: string }[] };
+    expect(publicJson.published.some((item) => item.id === articleJson.resource.id)).toBe(true);
+
+    const expert = await registerMember("education.expert", "Education Expert Applicant");
+    expect((await expertApplicationsGet(
+      jsonReq("http://localhost/api/admin/education/contributors", "GET", undefined, expert.cookie)
+    )).status).toBe(403);
+    const expertApplication = await expertApplicationPost(
+      jsonReq("http://localhost/api/community/expert", "POST", {
+        expertise: "Educational psychology",
+        qualifications: "I have relevant training and experience supporting young people and creating age-appropriate prevention resources.",
+      }, expert.cookie)
+    );
+    expect(expertApplication.status).toBe(201);
+    const adminCookie = await loginCookie("superadmin@guardian.local");
+    const videoReview = await educationResourcesPatch(
+      jsonReq("http://localhost/api/education/resources", "PATCH", {
+        id: videoJson.resource.id,
+        decision: "PUBLISHED",
+      }, adminCookie)
+    );
+    expect(videoReview.status).toBe(200);
+    const queue = await expertApplicationsGet(
+      jsonReq("http://localhost/api/admin/education/contributors", "GET", undefined, adminCookie)
+    );
+    expect(queue.status).toBe(200);
+    const queueJson = (await queue.json()) as { applications: { id: string; user: { id: string } }[] };
+    const application = queueJson.applications.find((item) => item.user.id === expert.userId);
+    expect(application).toBeTruthy();
+    const verified = await expertApplicationReviewPatch(
+      jsonReq("http://localhost/api/admin/education/contributors", "PATCH", {
+        id: application!.id,
+        decision: "APPROVED",
+        reviewNote: "Verified by test admin.",
+      }, adminCookie)
+    );
+    expect(verified.status).toBe(200);
+
+    const listed = await educationResourcesGet(
+      new Request("http://localhost/api/education/resources?category=experiencing&language=en")
+    );
+    const listedJson = (await listed.json()) as { published: { id: string; type: string; youtubeVideoId: string | null }[] };
+    expect(listedJson.published.find((item) => item.id === videoJson.resource.id)).toMatchObject({
+      type: "VIDEO",
+      youtubeVideoId: "dQw4w9WgXcQ",
+    });
+  });
+
+  it("22. Signed-in ANONYMOUS report does not leak user identity to report, notes, or audit log", async () => {
+    const member = await registerMember("anon.reporter", "Anonymous Member Test");
+
+    const res = await reportsPost(
+      jsonReq(
+        "http://localhost/api/reports",
+        "POST",
+        {
+          category: "VERBAL",
+          classificationType: "REPEATED_BULLYING",
+          reporterRelationship: "WITNESS",
+          description:
+            "Witnessed repeated verbal intimidation near the north corridor during afternoon break.",
+          approxTime: "Afternoon 14:30",
+          approxLocation: "North corridor near lockers",
+          areaCluster: "General Community Area",
+          confidentialityMode: "ANONYMOUS",
+          acknowledgedPrivacyDisclosure: true,
+        },
+        member.cookie
+      )
+    );
+    expect(res.status).toBe(201);
+    const json = (await res.json()) as {
+      report: { id: string; trackingCode: string; anonymousAccessCode: string | null };
+    };
+    createdReportIds.push(json.report.id);
+    expect(json.report.anonymousAccessCode).toBeTruthy();
+
+    const dbReport = await prisma.incidentReport.findUniqueOrThrow({
+      where: { id: json.report.id },
+      include: { notes: true },
+    });
+    expect(dbReport.reporterId).toBeNull();
+    expect(dbReport.notes.length).toBe(0);
+
+    const audit = await prisma.auditLog.findFirst({
+      where: {
+        action: "REPORT_CREATED",
+        resourceType: "IncidentReport",
+        resourceId: json.report.id,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit).toBeTruthy();
+    expect(audit?.actorId).toBeNull();
+  });
+
+  it("23. Super Admin can review SOS abuse reports while non-admins receive 403", async () => {
+    const memberCookie = await loginCookie("user@guardian.local");
+    const leaderCookie = await loginCookie("admin@guardian.local");
+    const superAdminCookie = await loginCookie("superadmin@guardian.local");
+
+    const sosRes = await sosCreatePost(
+      jsonReq(
+        "http://localhost/api/sos",
+        "POST",
+        {
+          alertType: "HELP_ALERT",
+          gpsFallbackMode: "MANUAL_APPROX",
+          locationLabel: "Abuse review test landmark",
+        },
+        memberCookie
+      )
+    );
+    expect(sosRes.status).toBe(201);
+    const sosJson = (await sosRes.json()) as { session: { id: string } };
+    createdSosIds.push(sosJson.session.id);
+
+    const abuseRes = await sosAbusePost(
+      jsonReq(
+        `http://localhost/api/sos/${sosJson.session.id}/abuse`,
+        "POST",
+        {
+          targetType: "RESPONDER",
+          reason: "Test concern logged for Super Admin review workflow.",
+        },
+        memberCookie
+      ),
+      { params: Promise.resolve({ id: sosJson.session.id }) }
+    );
+    expect(abuseRes.status).toBe(201);
+    const abuseJson = (await abuseRes.json()) as {
+      report: { id: string; status: string };
+    };
+    expect(abuseJson.report.status).toBe("OPEN");
+
+    // Community Leader cannot review SOS abuse reports.
+    const leaderAttempt = await adminAbuseReviewPatch(
+      jsonReq(
+        `http://localhost/api/admin/abuse/${abuseJson.report.id}`,
+        "PATCH",
+        { status: "REVIEWED" },
+        leaderCookie
+      ),
+      { params: Promise.resolve({ id: abuseJson.report.id }) }
+    );
+    expect(leaderAttempt.status).toBe(403);
+
+    // Super Admin can mark reviewed and action is audited.
+    const adminReview = await adminAbuseReviewPatch(
+      jsonReq(
+        `http://localhost/api/admin/abuse/${abuseJson.report.id}`,
+        "PATCH",
+        { status: "REVIEWED" },
+        superAdminCookie
+      ),
+      { params: Promise.resolve({ id: abuseJson.report.id }) }
+    );
+    expect(adminReview.status).toBe(200);
+    const reviewedJson = (await adminReview.json()) as {
+      report: { id: string; status: string };
+    };
+    expect(reviewedJson.report.status).toBe("REVIEWED");
+
+    const reviewAudit = await prisma.auditLog.findFirst({
+      where: {
+        action: "SOS_ABUSE_REPORT_REVIEWED",
+        resourceType: "SosAbuseReport",
+        resourceId: abuseJson.report.id,
+      },
+    });
+    expect(reviewAudit?.outcome).toBe("SUCCESS");
+
+    await cancelSession(memberCookie, sosJson.session.id);
+  });
+
+  it("24. Super Admin can inspect any community, warn, suspend, reactivate, and remove leader", async () => {
+    const superAdminCookie = await loginCookie("superadmin@guardian.local");
+    const handlerCookie = await loginCookie("handler@guardian.local");
+    const leaderUser = await registerMember("gov.leader", "Governance Leader Test");
+    const memberUser = await registerMember("gov.member", "Governance Member Test");
+
+    // Create a dedicated test community with leaderUser as appointed COMMUNITY_LEADER.
+    await prisma.user.update({
+      where: { id: leaderUser.userId },
+      data: { role: "COMMUNITY_LEADER" },
+    });
+    const testCommunity = await prisma.community.create({
+      data: {
+        name: `Governance Test Circle ${TEST_RUN_TAG}`,
+        slug: `gov-test-${TEST_RUN_TAG}`,
+        area: "Indramayu Test District",
+        proposal: "Test community for Super Admin governance verification.",
+        leaderId: leaderUser.userId,
+        memberships: {
+          create: [
+            { userId: leaderUser.userId, memberRole: "LEADER" },
+            { userId: memberUser.userId, memberRole: "MEMBER" },
+          ],
+        },
+      },
+    });
+    createdCommunityIds.push(testCommunity.id);
+
+    // Non-Super Admin (Case Handler & Community Leader) cannot inspect or govern communities.
+    const handlerDenied = await adminCommunityDetailGet(
+      jsonReq(
+        `http://localhost/api/admin/communities/${testCommunity.id}`,
+        "GET",
+        undefined,
+        handlerCookie
+      ),
+      { params: Promise.resolve({ id: testCommunity.id }) }
+    );
+    expect(handlerDenied.status).toBe(403);
+
+    const leaderDenied = await adminCommunityGovernancePatch(
+      jsonReq(
+        `http://localhost/api/admin/communities/${testCommunity.id}`,
+        "PATCH",
+        { action: "WARN", note: "Unauthorized self warning attempt." },
+        leaderUser.cookie
+      ),
+      { params: Promise.resolve({ id: testCommunity.id }) }
+    );
+    expect(leaderDenied.status).toBe(403);
+
+    // Super Admin inspects full community detail (members + activities).
+    const detailRes = await adminCommunityDetailGet(
+      jsonReq(
+        `http://localhost/api/admin/communities/${testCommunity.id}`,
+        "GET",
+        undefined,
+        superAdminCookie
+      ),
+      { params: Promise.resolve({ id: testCommunity.id }) }
+    );
+    expect(detailRes.status).toBe(200);
+    const detailJson = (await detailRes.json()) as {
+      community: { id: string; status: string; memberCount: number };
+      members: { user: { id: string } }[];
+    };
+    expect(detailJson.community.memberCount).toBe(2);
+    expect(detailJson.members.map((m) => m.user.id)).toContain(memberUser.userId);
+
+    // Super Admin issues a formal warning.
+    const warnRes = await adminCommunityGovernancePatch(
+      jsonReq(
+        `http://localhost/api/admin/communities/${testCommunity.id}`,
+        "PATCH",
+        {
+          action: "WARN",
+          note: "Please review moderation guidelines before posting next activity.",
+        },
+        superAdminCookie
+      ),
+      { params: Promise.resolve({ id: testCommunity.id }) }
+    );
+    expect(warnRes.status).toBe(200);
+    const warnJson = (await warnRes.json()) as {
+      community: { warningCount: number; warningNote: string };
+    };
+    expect(warnJson.community.warningCount).toBe(1);
+    expect(warnJson.community.warningNote).toContain("moderation guidelines");
+
+    // Super Admin suspends the community -> hidden from public directory and blocked from creating activities.
+    const suspendRes = await adminCommunityGovernancePatch(
+      jsonReq(
+        `http://localhost/api/admin/communities/${testCommunity.id}`,
+        "PATCH",
+        {
+          action: "SUSPEND",
+          reason: "Repeated safety boundary violations pending administrative review.",
+        },
+        superAdminCookie
+      ),
+      { params: Promise.resolve({ id: testCommunity.id }) }
+    );
+    expect(suspendRes.status).toBe(200);
+
+    const publicAfterSuspend = await communitiesGet(
+      new Request("http://localhost/api/communities")
+    );
+    const publicJson = (await publicAfterSuspend.json()) as {
+      communities: { id: string }[];
+    };
+    expect(publicJson.communities.some((c) => c.id === testCommunity.id)).toBe(false);
+
+    const blockedActivity = await adminCommunityActivitiesPost(
+      jsonReq(
+        "http://localhost/api/admin/community/activities",
+        "POST",
+        {
+          title: "Activity while suspended",
+          description: "This activity should be rejected because community is suspended.",
+          format: "ONLINE",
+          location: "Online",
+          startsAt: new Date(Date.now() + 86400_000).toISOString(),
+          endsAt: new Date(Date.now() + 90000_000).toISOString(),
+          status: "PUBLISHED",
+        },
+        leaderUser.cookie
+      )
+    );
+    expect(blockedActivity.status).toBe(403);
+
+    // Super Admin reactivates and removes leader cleanly.
+    const reactivateRes = await adminCommunityGovernancePatch(
+      jsonReq(
+        `http://localhost/api/admin/communities/${testCommunity.id}`,
+        "PATCH",
+        { action: "REACTIVATE" },
+        superAdminCookie
+      ),
+      { params: Promise.resolve({ id: testCommunity.id }) }
+    );
+    expect(reactivateRes.status).toBe(200);
+
+    const removeLeaderRes = await adminCommunityGovernancePatch(
+      jsonReq(
+        `http://localhost/api/admin/communities/${testCommunity.id}`,
+        "PATCH",
+        {
+          action: "REMOVE_LEADER",
+          reason: "Leadership transition requested during governance review.",
+        },
+        superAdminCookie
+      ),
+      { params: Promise.resolve({ id: testCommunity.id }) }
+    );
+    expect(removeLeaderRes.status).toBe(200);
+    const removedJson = (await removeLeaderRes.json()) as {
+      community: { leader: null | { id: string } };
+    };
+    expect(removedJson.community.leader).toBeNull();
+    const demotedLeader = await prisma.user.findUniqueOrThrow({
+      where: { id: leaderUser.userId },
+      select: { role: true },
+    });
+    expect(demotedLeader.role).toBe("MEMBER");
+  });
+
+  it("25. Asymmetric Duress PIN masks victim screen and nearby feed while escalating silently for Trusted Contacts", async () => {
+    const victim = await registerMember("duress.victim", "Duress Victim");
+    const trusted = await registerMember("duress.trusted", "Remote Family Contact");
+    const nearbyMember = await registerMember("duress.nearby", "Nearby Regular Member");
+
+    // 1. Configure Safe PIN & Duress PIN — identical PINs must be rejected.
+    const samePinRes = await userSafetyPatch(
+      jsonReq(
+        "http://localhost/api/user/safety",
+        "PATCH",
+        { safePin: "1234", duressPin: "1234" },
+        victim.cookie
+      )
+    );
+    expect(samePinRes.status).toBe(400);
+
+    const setPinsRes = await userSafetyPatch(
+      jsonReq(
+        "http://localhost/api/user/safety",
+        "PATCH",
+        { safePin: "1234", duressPin: "9999" },
+        victim.cookie
+      )
+    );
+    expect(setPinsRes.status).toBe(200);
+    const safetyState = (await (
+      await userSafetyGet(
+        jsonReq("http://localhost/api/user/safety", "GET", undefined, victim.cookie)
+      )
+    ).json()) as { safety: { hasSafePin: boolean; hasDuressPin: boolean } };
+    expect(safetyState.safety.hasSafePin).toBe(true);
+    expect(safetyState.safety.hasDuressPin).toBe(true);
+
+    // 2. Link Remote Family Contact as Trusted Contact & opt in Nearby Regular Member.
+    const addContact = await trustedContactsPost(
+      jsonReq(
+        "http://localhost/api/user/trusted-contacts",
+        "POST",
+        { email: trusted.email, relationship: "FAMILY" },
+        victim.cookie
+      )
+    );
+    expect(addContact.status).toBe(201);
+    const contactsList = (await (
+      await trustedContactsGet(
+        jsonReq("http://localhost/api/user/trusted-contacts", "GET", undefined, victim.cookie)
+      )
+    ).json()) as { contacts: { id: string }[] };
+    expect(contactsList.contacts.length).toBe(1);
+
+    const optInNearby = await userSafetyPatch(
+      jsonReq(
+        "http://localhost/api/user/safety",
+        "PATCH",
+        {
+          nearbyAlertsEnabled: true,
+          nearbyBaseLat: -6.2005,
+          nearbyBaseLng: 106.817,
+          nearbyRadiusKm: 5,
+        },
+        nearbyMember.cookie
+      )
+    );
+    expect(optInNearby.status).toBe(200);
+
+    // 3. Victim triggers SOS.
+    const sosRes = await sosCreatePost(
+      jsonReq(
+        "http://localhost/api/sos",
+        "POST",
+        {
+          alertType: "SOS_NOW",
+          gpsFallbackMode: "GPS",
+          latitude: -6.2002,
+          longitude: 106.8168,
+          locationAccuracy: 12,
+          locationLabel: "Alley behind dorm",
+        },
+        victim.cookie
+      )
+    );
+    expect(sosRes.status).toBe(201);
+    const sosId = ((await sosRes.json()) as { session: { id: string } }).session.id;
+    createdSosIds.push(sosId);
+
+    // Before Duress, nearby member sees the coarse alert.
+    const nearbyBefore = (await (
+      await sosNearbyGet(
+        jsonReq("http://localhost/api/sos/nearby", "GET", undefined, nearbyMember.cookie)
+      )
+    ).json()) as { nearbyAlerts: { id: string }[] };
+    expect(nearbyBefore.nearbyAlerts.some((a) => a.id === sosId)).toBe(true);
+
+    // Cancelling without PIN or with wrong PIN is blocked.
+    const noPinCancel = await sosTransitionPost(
+      jsonReq(
+        `http://localhost/api/sos/${sosId}/transition`,
+        "POST",
+        { nextStatus: "CANCELLED" },
+        victim.cookie
+      ),
+      { params: Promise.resolve({ id: sosId }) }
+    );
+    expect(noPinCancel.status).toBe(400);
+
+    const wrongPinCancel = await sosTransitionPost(
+      jsonReq(
+        `http://localhost/api/sos/${sosId}/transition`,
+        "POST",
+        { nextStatus: "CANCELLED", pin: "0000" },
+        victim.cookie
+      ),
+      { params: Promise.resolve({ id: sosId }) }
+    );
+    expect(wrongPinCancel.status).toBe(403);
+
+    // 4. Victim enters DURESS PIN ("9999") under coercion!
+    const duressCancel = await sosTransitionPost(
+      jsonReq(
+        `http://localhost/api/sos/${sosId}/transition`,
+        "POST",
+        { nextStatus: "CANCELLED", pin: "9999" },
+        victim.cookie
+      ),
+      { params: Promise.resolve({ id: sosId }) }
+    );
+    expect(duressCancel.status).toBe(200);
+    const victimView = (await duressCancel.json()) as {
+      session: {
+        status: string;
+        locationSharingActive: boolean;
+        latitude: number | null;
+        duressActive: boolean;
+      };
+    };
+    // Victim's phone sees a convincing CANCELLED state with redacted coords!
+    expect(victimView.session.status).toBe("CANCELLED");
+    expect(victimView.session.locationSharingActive).toBe(false);
+    expect(victimView.session.latitude).toBeNull();
+    expect(victimView.session.duressActive).toBe(false);
+
+    // Reloading GET /api/sos as victim STILL shows CANCELLED!
+    const victimReload = (await (
+      await sosGet(jsonReq("http://localhost/api/sos", "GET", undefined, victim.cookie))
+    ).json()) as { sessions: { id: string; status: string }[] };
+    expect(victimReload.sessions.find((s) => s.id === sosId)?.status).toBe("CANCELLED");
+
+    // Nearby regular member (including a perpetrator using a normal account) NO LONGER sees it!
+    const nearbyAfter = (await (
+      await sosNearbyGet(
+        jsonReq("http://localhost/api/sos/nearby", "GET", undefined, nearbyMember.cookie)
+      )
+    ).json()) as { nearbyAlerts: { id: string }[] };
+    expect(nearbyAfter.nearbyAlerts.some((a) => a.id === sosId)).toBe(false);
+
+    // Remote Trusted Contact STILL sees active ESCALATED alert with duressActive=true & exact GPS!
+    const trustedFeed = (await (
+      await sosNearbyGet(
+        jsonReq("http://localhost/api/sos/nearby", "GET", undefined, trusted.cookie)
+      )
+    ).json()) as {
+      trustedAlerts: {
+        id: string;
+        status: string;
+        duressActive: boolean;
+        latitude: number | null;
+        longitude: number | null;
+      }[];
+    };
+    const trustedAlert = trustedFeed.trustedAlerts.find((a) => a.id === sosId);
+    expect(trustedAlert).toBeTruthy();
+    expect(trustedAlert?.status).toBe("ESCALATED");
+    expect(trustedAlert?.duressActive).toBe(true);
+    expect(trustedAlert?.latitude).toBe(-6.2002);
+    expect(trustedAlert?.longitude).toBe(106.8168);
+
+    // Trusted Contact marks the victim safe & resolved cleanly.
+    const resolveByTrusted = await sosTransitionPost(
+      jsonReq(
+        `http://localhost/api/sos/${sosId}/transition`,
+        "POST",
+        { nextStatus: "RESOLVED", reason: "Police reached victim safely" },
+        trusted.cookie
+      ),
+      { params: Promise.resolve({ id: sosId }) }
+    );
+    expect(resolveByTrusted.status).toBe(200);
+    const resolvedJson = (await resolveByTrusted.json()) as {
+      session: { status: string; latitude: number | null };
+    };
+    expect(resolvedJson.session.status).toBe("RESOLVED");
+    expect(resolvedJson.session.latitude).toBeNull();
+
+    // Trusted Contact can opt out / remove themselves.
+    const removeContact = await trustedContactsDelete(
+      jsonReq(
+        "http://localhost/api/user/trusted-contacts",
+        "DELETE",
+        { id: contactsList.contacts[0].id },
+        trusted.cookie
+      )
+    );
+    expect(removeContact.status).toBe(200);
+  });
+
+  it("26. Continuous GPS breadcrumb updates append coordinates and persist last-known location", async () => {
+    const member = await registerMember("trail.member", "Trail Member");
+    const outsider = await registerMember("trail.outsider", "Trail Outsider");
+
+    const sosRes = await sosCreatePost(
+      jsonReq(
+        "http://localhost/api/sos",
+        "POST",
+        {
+          alertType: "SOS_NOW",
+          gpsFallbackMode: "GPS",
+          latitude: -6.2001,
+          longitude: 106.8165,
+          locationAccuracy: 20,
+          locationLabel: "Main Gate",
+        },
+        member.cookie
+      )
+    );
+    expect(sosRes.status).toBe(201);
+    const sosId = ((await sosRes.json()) as { session: { id: string } }).session.id;
+    createdSosIds.push(sosId);
+
+    // Outsider cannot tamper with another user's live location.
+    const forbiddenLoc = await sosLocationPatch(
+      jsonReq(
+        `http://localhost/api/sos/${sosId}/location`,
+        "PATCH",
+        { latitude: -6.201, longitude: 106.817 },
+        outsider.cookie
+      ),
+      { params: Promise.resolve({ id: sosId }) }
+    );
+    expect(forbiddenLoc.status).toBe(403);
+
+    // Victim pushes 2 live movement updates.
+    const move1 = await sosLocationPatch(
+      jsonReq(
+        `http://localhost/api/sos/${sosId}/location`,
+        "PATCH",
+        { latitude: -6.2008, longitude: 106.8172, locationAccuracy: 10 },
+        member.cookie
+      ),
+      { params: Promise.resolve({ id: sosId }) }
+    );
+    expect(move1.status).toBe(200);
+
+    const move2 = await sosLocationPatch(
+      jsonReq(
+        `http://localhost/api/sos/${sosId}/location`,
+        "PATCH",
+        { latitude: -6.2015, longitude: 106.818, locationAccuracy: 8 },
+        member.cookie
+      ),
+      { params: Promise.resolve({ id: sosId }) }
+    );
+    expect(move2.status).toBe(200);
+    const move2Json = (await move2.json()) as {
+      session: {
+        latitude: number;
+        longitude: number;
+        locationTrail: { lat: number; lng: number }[];
+      };
+    };
+    expect(move2Json.session.latitude).toBe(-6.2015);
+    expect(move2Json.session.longitude).toBe(106.818);
+    expect(move2Json.session.locationTrail.length).toBe(3);
+
+    await cancelSession(member.cookie, sosId);
+  });
+
+  it("27. Safety Check-In Timer auto-escalates when overdue and supports Duress PIN completion", async () => {
+    const member = await registerMember("checkin.member", "Check-In Member");
+
+    // 1. Start a check-in timer and simulate overdue dueAt -> server auto-escalates SOS.
+    const startRes = await sosCheckInPost(
+      jsonReq(
+        "http://localhost/api/sos/check-in",
+        "POST",
+        {
+          durationMinutes: 5,
+          note: "Walking to north dorm",
+          latitude: -6.2003,
+          longitude: 106.8167,
+          locationLabel: "North Dorm Path",
+        },
+        member.cookie
+      )
+    );
+    expect(startRes.status).toBe(201);
+    const checkInId = (
+      (await startRes.json()) as { checkIn: { id: string } }
+    ).checkIn.id;
+
+    // Backdate dueAt to simulate timer expiry while phone is powered off/taken.
+    await prisma.safetyCheckIn.update({
+      where: { id: checkInId },
+      data: { dueAt: new Date(Date.now() - 5000) },
+    });
+
+    const afterOverdue = (await (
+      await sosCheckInGet(
+        jsonReq("http://localhost/api/sos/check-in", "GET", undefined, member.cookie)
+      )
+    ).json()) as { checkIn: null };
+    expect(afterOverdue.checkIn).toBeNull();
+
+    const triggeredCheckIn = await prisma.safetyCheckIn.findUniqueOrThrow({
+      where: { id: checkInId },
+    });
+    expect(triggeredCheckIn.status).toBe("TRIGGERED");
+    expect(triggeredCheckIn.triggeredSosId).toBeTruthy();
+    createdSosIds.push(triggeredCheckIn.triggeredSosId!);
+
+    const autoSos = await prisma.sosSession.findUniqueOrThrow({
+      where: { id: triggeredCheckIn.triggeredSosId! },
+    });
+    expect(autoSos.status).toBe("ESCALATED");
+    expect(autoSos.latitude).toBe(-6.2003);
+    await cancelSession(member.cookie, autoSos.id);
+
+    // 2. Configure Safe & Duress PIN, start a second check-in, and complete with Duress PIN.
+    await userSafetyPatch(
+      jsonReq(
+        "http://localhost/api/user/safety",
+        "PATCH",
+        { safePin: "2468", duressPin: "8642" },
+        member.cookie
+      )
+    );
+    const start2 = await sosCheckInPost(
+      jsonReq(
+        "http://localhost/api/sos/check-in",
+        "POST",
+        {
+          durationMinutes: 10,
+          latitude: -6.2004,
+          longitude: 106.8168,
+          locationLabel: "Quiet alley",
+        },
+        member.cookie
+      )
+    );
+    expect(start2.status).toBe(201);
+    const checkIn2Id = (
+      (await start2.json()) as { checkIn: { id: string } }
+    ).checkIn.id;
+
+    const duressStop = await sosCheckInPatch(
+      jsonReq(
+        "http://localhost/api/sos/check-in",
+        "PATCH",
+        { id: checkIn2Id, action: "COMPLETE", pin: "8642" },
+        member.cookie
+      )
+    );
+    expect(duressStop.status).toBe(200);
+    const duressStopJson = (await duressStop.json()) as {
+      checkIn: { status: string };
+    };
+    // Victim sees normal COMPLETED response
+    expect(duressStopJson.checkIn.status).toBe("COMPLETED");
+
+    // In DB, a silent Duress ESCALATED SOS was secretly created!
+    const silentDuressSos = await prisma.sosSession.findFirst({
+      where: { userId: member.userId, duressTriggered: true, status: "ESCALATED" },
+    });
+    expect(silentDuressSos).toBeTruthy();
+    createdSosIds.push(silentDuressSos!.id);
+    await prisma.sosSession.update({
+      where: { id: silentDuressSos!.id },
+      data: { status: "RESOLVED", locationSharingEndedAt: new Date() },
+    });
+  });
+
+  it("28. Nearby Community Alerts work for any opted-in regular member without exposing exact coords or identity", async () => {
+    const requester = await registerMember("nearby.req", "Secret Victim Name");
+    const helper = await registerMember("nearby.helper", "Regular Helper Member");
+
+    // Opt helper into Nearby Community Alerts (no responder verification required!).
+    const optIn = await userSafetyPatch(
+      jsonReq(
+        "http://localhost/api/user/safety",
+        "PATCH",
+        {
+          nearbyAlertsEnabled: true,
+          nearbyBaseLat: -6.201,
+          nearbyBaseLng: 106.8175,
+          nearbyRadiusKm: 4,
+        },
+        helper.cookie
+      )
+    );
+    expect(optIn.status).toBe(200);
+
+    const sosRes = await sosCreatePost(
+      jsonReq(
+        "http://localhost/api/sos",
+        "POST",
+        {
+          alertType: "HELP_ALERT",
+          gpsFallbackMode: "GPS",
+          latitude: -6.2002,
+          longitude: 106.8169,
+          locationLabel: "Near Canteen Courtyard",
+        },
+        requester.cookie
+      )
+    );
+    expect(sosRes.status).toBe(201);
+    const sosId = ((await sosRes.json()) as { session: { id: string } }).session.id;
+    createdSosIds.push(sosId);
+
+    const feedRes = await sosNearbyGet(
+      jsonReq("http://localhost/api/sos/nearby", "GET", undefined, helper.cookie)
+    );
+    expect(feedRes.status).toBe(200);
+    const feedJson = (await feedRes.json()) as {
+      nearbyAlerts: Record<string, unknown>[];
+    };
+    const match = feedJson.nearbyAlerts.find((a) => a.id === sosId);
+    expect(match).toBeTruthy();
+    // Privacy guard: exact coordinates and victim identity must NEVER appear in nearby feed!
+    expect(match?.latitude).toBeUndefined();
+    expect(match?.longitude).toBeUndefined();
+    expect(JSON.stringify(match)).not.toContain("Secret Victim Name");
+    expect(match?.coarseAreaLabel).toBe("Near Canteen Courtyard");
+
+    // Helper taps "Saya Siaga Membantu"
+    const ackRes = await sosCommunityAckPost(
+      jsonReq(
+        `http://localhost/api/sos/${sosId}/community-ack`,
+        "POST",
+        { actionType: "MONITORING" },
+        helper.cookie
+      ),
+      { params: Promise.resolve({ id: sosId }) }
+    );
+    expect(ackRes.status).toBe(200);
+    const ackJson = (await ackRes.json()) as { helpersCount: number };
+    expect(ackJson.helpersCount).toBe(1);
+
+    // Requester sees communityHelpersCount === 1
+    const reqSessions = (await (
+      await sosGet(jsonReq("http://localhost/api/sos", "GET", undefined, requester.cookie))
+    ).json()) as { sessions: { id: string; communityHelpersCount: number }[] };
+    expect(
+      reqSessions.sessions.find((s) => s.id === sosId)?.communityHelpersCount
+    ).toBe(1);
+
+    await cancelSession(requester.cookie, sosId);
+  });
+
+  it("29. Case Handler applications require verified PDF CV, LinkedIn, and reference; Super Admin vets, downloads CV, appoints, and revokes", async () => {
+    const applicant = await registerMember("ch.applicant", "Prospective Case Handler");
+    const leaderCookie = await loginCookie("admin@guardian.local");
+    const superAdminCookie = await loginCookie("superadmin@guardian.local");
+
+    const basePayload = {
+      organization: "Satgas PPKS Kampus Utama",
+      linkedinUrl: "https://www.linkedin.com/in/prospective-case-handler",
+      portfolioUrl: "https://example.org/safeguarding-cert",
+      licenseNumber: "SK-PPKS-2026-014",
+      referenceName: "Dr. Budi Santoso",
+      referenceContact: "satgas@campus.ac.id",
+      background:
+        "Campus safeguarding task force advisor with 3 years counseling experience.",
+      motivation:
+        "Committed to trauma-informed triage, strict confidentiality, and non-retaliation.",
+      requestedScope: "CAMPUS_MAIN",
+      confidentialityAcknowledged: true,
+    };
+
+    const makeMultipart = (payload: Record<string, unknown>, file?: File) => {
+      const form = new FormData();
+      form.append("payload", JSON.stringify(payload));
+      if (file) form.append("cv", file);
+      return new Request("http://localhost/api/community/case-handler", {
+        method: "POST",
+        headers: { cookie: applicant.cookie },
+        body: form,
+      });
+    };
+
+    // 1. Before approval, regular member cannot access /api/cases.
+    const beforeCases = await casesGet(
+      jsonReq("http://localhost/api/cases", "GET", undefined, applicant.cookie)
+    );
+    expect(beforeCases.status).toBe(403);
+
+    // 2. Reject missing CV PDF, bad magic bytes, and non-LinkedIn URL.
+    const noCvRes = await caseHandlerApplyPost(makeMultipart(basePayload));
+    expect(noCvRes.status).toBe(400);
+
+    const fakePdf = new File([Buffer.from("NOT-A-PDF")], "fake.pdf", {
+      type: "application/pdf",
+    });
+    const badMagicRes = await caseHandlerApplyPost(makeMultipart(basePayload, fakePdf));
+    expect(badMagicRes.status).toBe(400);
+
+    const validPdf = new File(
+      [Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n")],
+      "cv_handler.pdf",
+      { type: "application/pdf" }
+    );
+    const badLinkedinRes = await caseHandlerApplyPost(
+      makeMultipart({ ...basePayload, linkedinUrl: "https://example.com/profile" }, validPdf)
+    );
+    expect(badLinkedinRes.status).toBe(400);
+
+    // 3. Valid submission with real PDF CV + LinkedIn + supervisor reference succeeds.
+    const applyRes = await caseHandlerApplyPost(makeMultipart(basePayload, validPdf));
+    expect(applyRes.status).toBe(201);
+    const applyJson = (await applyRes.json()) as {
+      application: {
+        id: string;
+        status: string;
+        requestedScope: string;
+        hasCv: boolean;
+        cvOriginalName: string;
+        cvSha256: string;
+      };
+    };
+    expect(applyJson.application.status).toBe("PENDING");
+    expect(applyJson.application.requestedScope).toBe("CAMPUS_MAIN");
+    expect(applyJson.application.hasCv).toBe(true);
+    expect(applyJson.application.cvSha256).toMatch(/^[a-f0-9]{64}$/);
+
+    const dbApp = await prisma.caseHandlerApplication.findUniqueOrThrow({
+      where: { id: applyJson.application.id },
+    });
+    if (dbApp.cvStoredName) {
+      createdEvidencePaths.push(
+        path.resolve(process.cwd(), "storage", "evidence", dbApp.cvStoredName)
+      );
+    }
+
+    const ownStatus = (await (
+      await caseHandlerApplyGet(
+        jsonReq("http://localhost/api/community/case-handler", "GET", undefined, applicant.cookie)
+      )
+    ).json()) as { application: { id: string; status: string; hasCv: boolean } };
+    expect(ownStatus.application.status).toBe("PENDING");
+    expect(ownStatus.application.hasCv).toBe(true);
+
+    // 4. Community Leader cannot inspect queue or download applicant's CV.
+    const leaderDenied = await adminCaseHandlersGet(
+      jsonReq("http://localhost/api/admin/case-handlers", "GET", undefined, leaderCookie)
+    );
+    expect(leaderDenied.status).toBe(403);
+
+    const leaderCvDenied = await adminCaseHandlerCvGet(
+      jsonReq(
+        `http://localhost/api/admin/case-handlers/${applyJson.application.id}/cv`,
+        "GET",
+        undefined,
+        leaderCookie
+      ),
+      { params: Promise.resolve({ id: applyJson.application.id }) }
+    );
+    expect(leaderCvDenied.status).toBe(403);
+
+    // 5. Super Admin inspects queue and downloads CV with SHA-256 verification.
+    const queueRes = await adminCaseHandlersGet(
+      jsonReq("http://localhost/api/admin/case-handlers", "GET", undefined, superAdminCookie)
+    );
+    expect(queueRes.status).toBe(200);
+
+    const cvRes = await adminCaseHandlerCvGet(
+      jsonReq(
+        `http://localhost/api/admin/case-handlers/${applyJson.application.id}/cv`,
+        "GET",
+        undefined,
+        superAdminCookie
+      ),
+      { params: Promise.resolve({ id: applyJson.application.id }) }
+    );
+    expect(cvRes.status).toBe(200);
+    expect(cvRes.headers.get("content-type")).toContain("application/pdf");
+    expect(cvRes.headers.get("x-content-type-options")).toBe("nosniff");
+
+    // 6. Super Admin rejects first, applicant reapplies (keeping stored CV), then Super Admin approves.
+    const rejectRes = await adminCaseHandlersPatch(
+      jsonReq(
+        "http://localhost/api/admin/case-handlers",
+        "PATCH",
+        {
+          action: "REJECT",
+          applicationId: applyJson.application.id,
+          reviewNote: "Please include formal safeguarding training reference.",
+        },
+        superAdminCookie
+      )
+    );
+    expect(rejectRes.status).toBe(200);
+
+    const reapplyRes = await caseHandlerApplyPost(
+      makeMultipart({
+        ...basePayload,
+        background:
+          "Certified campus safeguarding counselor and Satgas PPKS volunteer coordinator.",
+      })
+    );
+    expect(reapplyRes.status).toBe(201);
+
+    // Approving without credentialsVerified=true is rejected.
+    const unverifiedApprove = await adminCaseHandlersPatch(
+      jsonReq(
+        "http://localhost/api/admin/case-handlers",
+        "PATCH",
+        {
+          action: "APPROVE",
+          applicationId: applyJson.application.id,
+          assignedScope: "CAMPUS_MAIN",
+        },
+        superAdminCookie
+      )
+    );
+    expect(unverifiedApprove.status).toBe(400);
+
+    const approveRes = await adminCaseHandlersPatch(
+      jsonReq(
+        "http://localhost/api/admin/case-handlers",
+        "PATCH",
+        {
+          action: "APPROVE",
+          applicationId: applyJson.application.id,
+          assignedScope: "CAMPUS_MAIN",
+          credentialsVerified: true,
+          reviewNote: "CV, LinkedIn, and supervisor reference verified.",
+        },
+        superAdminCookie
+      )
+    );
+    expect(approveRes.status).toBe(200);
+    const approveJson = (await approveRes.json()) as {
+      user: { role: string; institutionScope: string };
+    };
+    expect(approveJson.user.role).toBe("CASE_HANDLER");
+    expect(approveJson.user.institutionScope).toBe("CAMPUS_MAIN");
+
+    // 7. Appointed user immediately gains access to /api/cases!
+    const afterApproveCases = await casesGet(
+      jsonReq("http://localhost/api/cases", "GET", undefined, applicant.cookie)
+    );
+    expect(afterApproveCases.status).toBe(200);
+
+    // 8. Super Admin revokes Case Handler role -> reverted to MEMBER & denied /api/cases.
+    const revokeRes = await adminCaseHandlersPatch(
+      jsonReq(
+        "http://localhost/api/admin/case-handlers",
+        "PATCH",
+        {
+          action: "REVOKE",
+          userId: applicant.userId,
+          reviewNote: "End of semester rotation completed.",
+        },
+        superAdminCookie
+      )
+    );
+    expect(revokeRes.status).toBe(200);
+    const revokedJson = (await revokeRes.json()) as {
+      user: { role: string };
+    };
+    expect(revokedJson.user.role).toBe("MEMBER");
+
+    const afterRevokeCases = await casesGet(
+      jsonReq("http://localhost/api/cases", "GET", undefined, applicant.cookie)
+    );
+    expect(afterRevokeCases.status).toBe(403);
   });
 });

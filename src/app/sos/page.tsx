@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Clock,
   Flag,
+  KeyRound,
   LocateFixed,
   Lock,
   MapPinOff,
@@ -17,6 +18,7 @@ import {
   Radio,
   ShieldAlert,
   ShieldCheck,
+  Users,
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -26,6 +28,12 @@ import {
   ExpandableSection,
   PageTransition,
 } from "@/components/MotionPrimitives";
+import { AntiCoercionToolsPanel } from "@/components/AntiCoercionToolsPanel";
+import {
+  NearbyAndTrustedAlertsPanel,
+  type NearbyCommunityAlertItem,
+  type TrustedContactAlertItem,
+} from "@/components/NearbyAndTrustedAlertsPanel";
 import { TERMINAL_SOS_STATUSES, type SosStatus } from "@/lib/constants";
 import { formatTemplate } from "@/lib/i18n/utils";
 import {
@@ -52,12 +60,17 @@ interface SosItem {
   endedReason: string | null;
   acceptedByResponderName: string | null;
   dispatchedCount: number;
+  communityHelpersCount?: number;
+  silentMode?: boolean;
+  lastLocationAt?: string | null;
+  signalStale?: boolean;
+  locationTrail?: { lat: number; lng: number; accuracy: number | null; ts: string }[];
   expiresAt: string;
   createdAt: string;
 }
 
 export default function SosPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refreshUser: refreshAuth } = useAuth();
   const {
     t,
     locale,
@@ -67,11 +80,26 @@ export default function SosPage() {
   } = usePreferences();
 
   const [sessions, setSessions] = useState<SosItem[]>([]);
+  const [nearbyAlerts, setNearbyAlerts] = useState<NearbyCommunityAlertItem[]>([]);
+  const [trustedAlerts, setTrustedAlerts] = useState<TrustedContactAlertItem[]>([]);
+  const [togglingNearby, setTogglingNearby] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [endedNotice, setEndedNotice] = useState<string | null>(null);
+
+  // PIN verification prompt when user has a Safe/Duress PIN configured
+  const [pendingPinAction, setPendingPinAction] = useState<{
+    sosId: string;
+    nextStatus: "RESOLVED" | "CANCELLED";
+  } | null>(null);
+  const [pinInput, setPinInput] = useState("");
+  // Keeps silent background breadcrumb updates alive after a PIN-based cancel/resolve:
+  // if Safe PIN was entered, the next location PATCH returns 409 and stops immediately;
+  // if Duress PIN was entered, live GPS keeps updating silently for Trusted Contacts.
+  const [silentTrailSessionId, setSilentTrailSessionId] = useState<string | null>(null);
+  const [quickTriggerBanner, setQuickTriggerBanner] = useState(false);
 
   const [gpsStatus, setGpsStatus] = useState<
     "IDLE" | "CAPTURING" | "GPS" | "MANUAL_APPROX" | "OFFLINE_GUIDANCE"
@@ -90,6 +118,7 @@ export default function SosPage() {
   const [sseConnected, setSseConnected] = useState(false);
   const gpsRequestIdRef = useRef(0);
   const lastAcceptedIdRef = useRef<string | null>(null);
+  const lastLivePushAtRef = useRef(0);
 
   const fetchSessions = useCallback(async () => {
     if (!user) {
@@ -97,10 +126,29 @@ export default function SosPage() {
       return;
     }
     try {
-      const res = await fetch("/api/sos", { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as { sessions: SosItem[] };
-        setSessions(data.sessions);
+      const [sosRes, nearbyRes] = await Promise.all([
+        fetch("/api/sos", { cache: "no-store" }),
+        fetch("/api/sos/nearby", { cache: "no-store" }),
+      ]);
+      if (sosRes.ok) {
+        const data = (await sosRes.json().catch(() => null)) as {
+          sessions?: SosItem[];
+        } | null;
+        if (Array.isArray(data?.sessions)) {
+          setSessions(data.sessions);
+        }
+      }
+      if (nearbyRes.ok) {
+        const nData = (await nearbyRes.json().catch(() => null)) as {
+          nearbyAlerts?: NearbyCommunityAlertItem[];
+          trustedAlerts?: TrustedContactAlertItem[];
+        } | null;
+        if (Array.isArray(nData?.nearbyAlerts)) {
+          setNearbyAlerts(nData.nearbyAlerts);
+        }
+        if (Array.isArray(nData?.trustedAlerts)) {
+          setTrustedAlerts(nData.trustedAlerts);
+        }
       }
     } finally {
       setLoading(false);
@@ -111,6 +159,19 @@ export default function SosPage() {
     void fetchSessions();
   }, [fetchSessions]);
 
+  // Handle PWA Quick SOS shortcut (/sos?trigger=quick)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("trigger") === "quick") {
+      setQuickTriggerBanner(true);
+      const el = document.getElementById("sos-trigger-console");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  }, []);
+
   // Real-time SSE updates + audio/desktop cue on verified responder acceptance
   useEffect(() => {
     if (!user) return;
@@ -118,13 +179,23 @@ export default function SosPage() {
     es.onopen = () => setSseConnected(true);
     es.onmessage = (event) => {
       try {
-        const payload = JSON.parse(event.data) as { ownSessions?: SosItem[] };
+        const payload = JSON.parse(event.data) as {
+          ownSessions?: SosItem[];
+          nearbyAlerts?: NearbyCommunityAlertItem[];
+          trustedAlerts?: TrustedContactAlertItem[];
+        };
+        if (Array.isArray(payload.nearbyAlerts)) {
+          setNearbyAlerts(payload.nearbyAlerts);
+        }
+        if (Array.isArray(payload.trustedAlerts)) {
+          setTrustedAlerts(payload.trustedAlerts);
+        }
         if (Array.isArray(payload.ownSessions)) {
           setSessions(payload.ownSessions);
           setSseConnected(true);
 
           const accepted = payload.ownSessions.find(
-            (s) => s.status === "ACCEPTED" && s.acceptedByResponderName
+            (s) => s.status === "ACCEPTED" && s.acceptedByResponderName && !s.silentMode
           );
           if (accepted && lastAcceptedIdRef.current !== accepted.id) {
             lastAcceptedIdRef.current = accepted.id;
@@ -152,6 +223,16 @@ export default function SosPage() {
     browserNotificationsEnabled,
     t.sos.acceptedBanner,
   ]);
+
+  // Deterministic polling fallback when SSE is disconnected or timed out
+  // (for example on serverless deployments with bounded function durations).
+  useEffect(() => {
+    if (!user || sseConnected) return;
+    const poll = window.setInterval(() => {
+      void fetchSessions();
+    }, 4000);
+    return () => window.clearInterval(poll);
+  }, [user, sseConnected, fetchSessions]);
 
   const requestBrowserGps = () => {
     const reqId = ++gpsRequestIdRef.current;
@@ -261,10 +342,112 @@ export default function SosPage() {
     }
   };
 
+  const activeSession = sessions.find(
+    (s) => !TERMINAL_SOS_STATUSES.has(s.status)
+  );
+
+  // Continuous live GPS breadcrumb streaming while an active GPS SOS is open
+  // (or silently in the background after a Duress PIN until server returns 409)
+  const trackingSessionId =
+    activeSession && activeSession.gpsFallbackMode === "GPS"
+      ? activeSession.id
+      : silentTrailSessionId;
+
+  useEffect(() => {
+    if (
+      !trackingSessionId ||
+      typeof navigator === "undefined" ||
+      !navigator.geolocation
+    ) {
+      return;
+    }
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        if (now - lastLivePushAtRef.current < 10_000) return;
+        lastLivePushAtRef.current = now;
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        const acc = Math.round(pos.coords.accuracy);
+        void fetch(`/api/sos/${trackingSessionId}/location`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            latitude: lat,
+            longitude: lng,
+            locationAccuracy: acc,
+          }),
+        })
+          .then((res) => {
+            if (res.status === 409 || res.status === 404 || res.status === 403) {
+              setSilentTrailSessionId((prev) =>
+                prev === trackingSessionId ? null : prev
+              );
+            }
+          })
+          .catch(() => {});
+      },
+      () => {
+        // Silently preserve last-known coordinates on server if GPS drops
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [trackingSessionId]);
+
+  const handleToggleNearbyQuick = async () => {
+    if (!user) return;
+    setTogglingNearby(true);
+    try {
+      const nextEnabled = !user.nearbyAlertsEnabled;
+      const res = await fetch("/api/user/safety", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nearbyAlertsEnabled: nextEnabled,
+          ...(nextEnabled
+            ? {
+                nearbyBaseLat: latitude ?? -6.2,
+                nearbyBaseLng: longitude ?? 106.8167,
+                nearbyRadiusKm: 3,
+              }
+            : {}),
+        }),
+      });
+      if (res.ok) {
+        await refreshAuth();
+        await fetchSessions();
+        notify(
+          nextEnabled
+            ? locale === "id"
+              ? "Siaga Komunitas Terdekat diaktifkan (radius 3 km)."
+              : "Nearby Community Alerts enabled (3 km radius)."
+            : locale === "id"
+            ? "Siaga Komunitas Terdekat dinonaktifkan."
+            : "Nearby Community Alerts disabled.",
+          "success"
+        );
+      }
+    } finally {
+      setTogglingNearby(false);
+    }
+  };
+
   const handleTransition = async (
     sosId: string,
-    nextStatus: "RESOLVED" | "CANCELLED" | "ESCALATED"
+    nextStatus: "RESOLVED" | "CANCELLED" | "ESCALATED",
+    pin?: string
   ) => {
+    if (
+      user?.hasSafePin &&
+      (nextStatus === "RESOLVED" || nextStatus === "CANCELLED") &&
+      !pin
+    ) {
+      setPendingPinAction({ sosId, nextStatus });
+      setPinInput("");
+      return;
+    }
+
     setBusy(true);
     setError(null);
     try {
@@ -273,6 +456,7 @@ export default function SosPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nextStatus,
+          ...(pin ? { pin } : {}),
           reason:
             nextStatus === "CANCELLED"
               ? "Cancelled by requester"
@@ -281,19 +465,29 @@ export default function SosPage() {
               : "Escalated to institutional staff",
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; session?: SosItem };
       if (!res.ok) {
         setError(data.error ?? t.common.networkError);
         return;
       }
+      setPendingPinAction(null);
+      setPinInput("");
       if (nextStatus === "RESOLVED" || nextStatus === "CANCELLED") {
+        if (pin) {
+          // Arm silent background GPS check: stops immediately on 409 if Safe PIN,
+          // keeps streaming silently if Duress PIN was entered under coercion.
+          setSilentTrailSessionId(sosId);
+        }
+        const displayStatus = data.session?.status ?? nextStatus;
         const msg = formatTemplate(t.sos.msgEnded, {
-          status: t.enums.sosStatus[nextStatus] ?? nextStatus,
+          status: t.enums.sosStatus[displayStatus] ?? displayStatus,
           time: new Date().toLocaleTimeString(),
         });
         setEndedNotice(msg);
         setFeedback(null);
-        notify(msg, "success");
+        if (!data.session?.silentMode) {
+          notify(msg, "success");
+        }
       } else {
         setFeedback(
           formatTemplate(t.sos.msgUpdated, {
@@ -336,10 +530,6 @@ export default function SosPage() {
   if (authLoading) {
     return <PageSkeleton title={t.common.loadingWorkspace} cards={2} />;
   }
-
-  const activeSession = sessions.find(
-    (s) => !TERMINAL_SOS_STATUSES.has(s.status)
-  );
 
   const stageStep = !activeSession
     ? 0
@@ -446,6 +636,27 @@ export default function SosPage() {
                 <span>{endedNotice}</span>
               </motion.div>
             )}
+            {quickTriggerBanner && !activeSession && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-950"
+              >
+                <span>
+                  {locale === "id"
+                    ? "Mode Pintasan Cepat PWA aktif — centang persetujuan privasi lalu tekan SOS NOW, atau buka Mode Kamuflase 5x Ketuk di bawah."
+                    : "PWA Quick SOS shortcut active — confirm privacy notice and press SOS NOW, or open 5-Tap Camouflage Mode below."}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuickTriggerBanner(false)}
+                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900"
+                >
+                  {t.common.close}
+                </button>
+              </motion.div>
+            )}
           </AnimatePresence>
 
           {activeSession ? (
@@ -545,6 +756,16 @@ export default function SosPage() {
                     </motion.div>
                   )}
 
+                  {typeof activeSession.communityHelpersCount === "number" &&
+                    activeSession.communityHelpersCount > 0 && (
+                      <div className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-950">
+                        <Users className="h-3.5 w-3.5 text-sky-700" />
+                        {locale === "id"
+                          ? `${activeSession.communityHelpersCount} anggota komunitas terdekat sedang siaga membantu`
+                          : `${activeSession.communityHelpersCount} nearby community member(s) are standing by to help`}
+                      </div>
+                    )}
+
                   {activeSession.status === "UNANSWERED" && (
                     <div
                       role="status"
@@ -598,6 +819,52 @@ export default function SosPage() {
                 </div>
               </div>
 
+              {pendingPinAction && pendingPinAction.sosId === activeSession.id && (
+                <div className="mt-4 rounded-2xl border border-slate-300 bg-slate-50 p-4">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                    <KeyRound className="h-4 w-4 text-teal-700" />
+                    {locale === "id"
+                      ? "Masukkan PIN Keamanan untuk menghentikan SOS"
+                      : "Enter your Safety PIN to end this SOS session"}
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
+                      placeholder="••••"
+                      className="w-36 rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy || pinInput.length < 4}
+                      onClick={() =>
+                        handleTransition(
+                          pendingPinAction.sosId,
+                          pendingPinAction.nextStatus,
+                          pinInput
+                        )
+                      }
+                      className="rounded-xl bg-teal-800 px-4 py-2 text-xs font-bold text-white hover:bg-teal-900 disabled:opacity-50"
+                    >
+                      {locale === "id" ? "Konfirmasi" : "Confirm"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingPinAction(null);
+                        setPinInput("");
+                      }}
+                      className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+                    >
+                      {t.common.close}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {activeSession.latitude !== null &&
                 activeSession.longitude !== null && (
                   <div className="mt-5">
@@ -607,6 +874,7 @@ export default function SosPage() {
                       accuracyMeters={activeSession.locationAccuracy}
                       label={activeSession.locationLabel}
                       alertType={activeSession.alertType}
+                      trail={activeSession.locationTrail}
                     />
                   </div>
                 )}
@@ -644,7 +912,7 @@ export default function SosPage() {
               </ExpandableSection>
             </motion.section>
           ) : (
-            <section className="grid gap-6 lg:grid-cols-12">
+            <section id="sos-trigger-console" className="grid gap-6 lg:grid-cols-12">
               <div className="g-card space-y-4 p-5 sm:p-6 lg:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -882,6 +1150,25 @@ export default function SosPage() {
               </div>
             </section>
           )}
+
+          {/* Anti-Coercion Protection: Safety Check-In Timer, Camouflage 5-Tap & Shake-to-SOS */}
+          <AntiCoercionToolsPanel
+            hasSafePin={Boolean(user.hasSafePin)}
+            latitude={latitude}
+            longitude={longitude}
+            locationLabel={locationLabel}
+            onSilentSosTriggered={fetchSessions}
+          />
+
+          {/* Trusted Contacts Remote Rescue & Nearby Community Alerts (All Members) */}
+          <NearbyAndTrustedAlertsPanel
+            nearbyAlerts={nearbyAlerts}
+            trustedAlerts={trustedAlerts}
+            nearbyAlertsEnabled={Boolean(user.nearbyAlertsEnabled)}
+            onRefresh={fetchSessions}
+            onToggleNearbyQuick={handleToggleNearbyQuick}
+            togglingNearby={togglingNearby}
+          />
 
           {/* Session History */}
           <section className="g-card p-5 sm:p-6">

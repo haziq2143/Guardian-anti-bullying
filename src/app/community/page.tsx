@@ -6,6 +6,7 @@ import { ArrowUpRight, BadgeCheck, BookOpen, CalendarDays, Clock3, HeartHandshak
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { PageTransition } from "@/components/MotionPrimitives";
+import { CaseHandlerApplyCard } from "@/components/CaseHandlerApplyCard";
 
 interface VolunteerApplication {
   id: string;
@@ -14,6 +15,14 @@ interface VolunteerApplication {
   reviewNote: string;
   appliedAt: string;
   reviewedAt: string | null;
+}
+
+interface ExpertApplication {
+  id: string;
+  expertise: string;
+  qualifications: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reviewNote: string;
 }
 
 interface CommunityActivity {
@@ -48,6 +57,12 @@ export default function CommunityPage() {
   const [submitting, setSubmitting] = useState(false);
   const [applicationError, setApplicationError] = useState("");
   const [applicationMessage, setApplicationMessage] = useState("");
+  const [expertApplication, setExpertApplication] = useState<ExpertApplication | null>(null);
+  const [expertise, setExpertise] = useState("");
+  const [qualifications, setQualifications] = useState("");
+  const [expertError, setExpertError] = useState("");
+  const [expertMessage, setExpertMessage] = useState("");
+  const [expertBusy, setExpertBusy] = useState(false);
   const [activities, setActivities] = useState<CommunityActivity[]>([]);
   const [participations, setParticipations] = useState<Record<string, ActivityParticipation>>({});
   const [contributions, setContributions] = useState<VerifiedContribution[]>([]);
@@ -146,7 +161,7 @@ export default function CommunityPage() {
         pendingMessage: "Application submitted and awaiting administrator review.",
       };
   const modules = [
-    { href: "/learn", icon: BookOpen, title: id ? "Belajar cara membantu dengan aman" : "Learn safe ways to help", body: id ? "Ikuti skenario edukasi sesuai peranmu. Kamu dapat berpartisipasi tanpa menjadi responder." : "Use role-based learning scenarios. You can participate without becoming a responder." },
+    { href: "/learn", icon: BookOpen, title: id ? "Baca artikel dan tonton video" : "Read articles and watch videos", body: id ? "Pelajari pencegahan perundungan dan respons yang aman sesuai peranmu." : "Learn bullying prevention and safe responses tailored to your role." },
     { href: "/support", icon: HeartHandshake, title: id ? "Dukung seseorang dengan hati-hati" : "Support someone thoughtfully", body: id ? "Temukan panduan pendampingan yang mengutamakan keselamatan dan pilihan orang yang terdampak." : "Find guidance that centers safety and the choices of the person affected." },
     { href: "/responder", icon: Radio, title: id ? "Ajukan kapabilitas responder" : "Apply for responder capability", body: id ? "Semua akun tetap anggota. Akses responder memerlukan pengajuan dan verifikasi terpisah." : "Every account remains a member. Responder access requires a separate application and verification." },
     { href: "/safe-zone", icon: MapPin, title: id ? "Cari layanan bantuan" : "Find assistance services", body: id ? "Jelajahi layanan di area pilihanmu. Hasil peta eksternal tidak diverifikasi GUARDIAN." : "Find services in an area you choose. External map results are not verified by GUARDIAN." },
@@ -187,6 +202,7 @@ export default function CommunityPage() {
   useEffect(() => {
     if (!user) {
       setApplication(null);
+      setExpertApplication(null);
       return;
     }
     let active = true;
@@ -210,6 +226,47 @@ export default function CommunityPage() {
       active = false;
     };
   }, [applicationCopy.loadError, user]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    fetch("/api/community/expert", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load expert application.");
+        const payload = (await response.json()) as { application: ExpertApplication | null };
+        if (active) {
+          setExpertApplication(payload.application);
+          setExpertise(payload.application?.status === "REJECTED" ? payload.application.expertise : "");
+          setQualifications(payload.application?.status === "REJECTED" ? payload.application.qualifications : "");
+        }
+      })
+      .catch(() => {
+        if (active) setExpertError(id ? "Status pengajuan ahli tidak dapat dimuat." : "Could not load expert application.");
+      });
+    return () => { active = false; };
+  }, [id, user]);
+
+  const submitExpertApplication = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setExpertBusy(true);
+    setExpertError("");
+    setExpertMessage("");
+    try {
+      const response = await fetch("/api/community/expert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expertise, qualifications }),
+      });
+      const payload = (await response.json()) as { application?: ExpertApplication; error?: string };
+      if (!response.ok || !payload.application) throw new Error(payload.error ?? "Application failed.");
+      setExpertApplication(payload.application);
+      setExpertMessage(id ? "Pengajuan ahli dikirim untuk verifikasi admin." : "Expert application submitted for administrator verification.");
+    } catch (error) {
+      setExpertError(error instanceof Error ? error.message : "Application failed.");
+    } finally {
+      setExpertBusy(false);
+    }
+  };
 
   const submitApplication = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -307,8 +364,8 @@ export default function CommunityPage() {
           <div className="flex items-center gap-2 text-teal-900"><CalendarDays className="h-5 w-5" /><span className="g-eyebrow text-xs">{id ? "PARTISIPASI" : "PARTICIPATION"}</span></div>
           <h2 className="mt-2 font-display text-2xl font-semibold text-slate-900">{activityCopy.title}</h2>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">{activityCopy.description}</p>
-          {(user?.role === "INSTITUTION_ADMIN" || user?.role === "SUPER_ADMIN") && (
-            <Link href="/admin/community" className="mt-3 inline-flex min-h-10 items-center rounded-xl border border-teal-300 bg-white px-4 py-2 text-sm font-bold text-teal-900 hover:bg-teal-50">{activityCopy.manage}</Link>
+          {user?.role === "COMMUNITY_LEADER" && (
+            <Link href="/admin/community/activities" className="mt-3 inline-flex min-h-10 items-center rounded-xl border border-teal-300 bg-white px-4 py-2 text-sm font-bold text-teal-900 hover:bg-teal-50">{activityCopy.manage}</Link>
           )}
         </div>
         {activityError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">{activityError} <button type="button" onClick={() => void loadActivities()} className="ml-1 font-bold underline">{activityCopy.reload}</button></p>}
@@ -435,6 +492,49 @@ export default function CommunityPage() {
           </form>
         )}
       </section>
+
+      <section id="expert-application" className="g-card space-y-4 p-5 sm:p-6">
+        <div>
+          <p className="g-eyebrow text-[9px] text-teal-800">{id ? "PERAN TERPISAH" : "SEPARATE CONTRIBUTOR ROLE"}</p>
+          <h2 className="mt-1 font-display text-xl font-semibold text-slate-900">{id ? "Ajukan sebagai ahli edukasi" : "Apply as an education expert"}</h2>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
+            {id
+              ? "Ahli edukasi adalah peran terpisah dari relawan pencegahan. Admin memverifikasi setiap pengajuan; ahli terverifikasi dapat menambahkan dan memeriksa artikel/video edukasi, tanpa akses kasus atau dispatch."
+              : "Education expert is separate from prevention volunteer. Administrators verify each application; verified experts may submit and review education articles/videos, without case or dispatch access."}
+          </p>
+        </div>
+        {!user ? (
+          <p className="text-sm text-slate-700"><Link href="/login" className="font-bold text-teal-900 underline">{id ? "Masuk" : "Sign in"}</Link> {id ? "untuk mengajukan peran ahli." : "to apply for the expert role."}</p>
+        ) : expertApplication && expertApplication.status !== "REJECTED" ? (
+          <div className={`rounded-xl border p-4 ${expertApplication.status === "APPROVED" ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
+            <p className="text-sm font-bold text-slate-900">{id ? "Status" : "Status"}: {expertApplication.status === "APPROVED" ? (id ? "Ahli terverifikasi" : "Verified expert") : (id ? "Menunggu verifikasi admin" : "Awaiting administrator verification")}</p>
+            {expertApplication.reviewNote && <p className="mt-2 text-sm text-slate-700">{expertApplication.reviewNote}</p>}
+          </div>
+        ) : (
+          <form onSubmit={submitExpertApplication} className="space-y-3">
+            {expertApplication?.status === "REJECTED" && (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                {id ? "Pengajuan sebelumnya belum disetujui." : "Your previous application was not approved."} {expertApplication.reviewNote}
+              </p>
+            )}
+            <label className="block text-sm font-semibold text-slate-800">
+              {id ? "Bidang keahlian" : "Area of expertise"}
+              <input required minLength={3} maxLength={120} value={expertise} onChange={(event) => setExpertise(event.target.value)} placeholder={id ? "Contoh: psikologi pendidikan" : "For example: educational psychology"} className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3" />
+            </label>
+            <label className="block text-sm font-semibold text-slate-800">
+              {id ? "Kualifikasi dan pengalaman relevan (jangan kirim data sensitif)" : "Relevant qualifications and experience (do not include sensitive data)"}
+              <textarea required minLength={40} maxLength={2000} rows={4} value={qualifications} onChange={(event) => setQualifications(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5" />
+            </label>
+            {expertError && <p role="alert" className="text-sm text-red-800">{expertError}</p>}
+            {expertMessage && <p role="status" className="text-sm text-emerald-800">{expertMessage}</p>}
+            <button type="submit" disabled={expertBusy} className="min-h-11 rounded-xl bg-teal-800 px-5 text-sm font-bold text-white disabled:opacity-60">
+              {expertBusy ? (id ? "Mengirim..." : "Submitting...") : (id ? "Kirim untuk verifikasi" : "Submit for verification")}
+            </button>
+          </form>
+        )}
+      </section>
+
+      <CaseHandlerApplyCard />
 
       <section className="g-panel-sky flex items-start gap-3 p-5 sm:p-6">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-teal-800" />

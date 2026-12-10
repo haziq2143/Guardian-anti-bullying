@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canVerifyResponders, getSessionUserFromRequest } from "@/lib/auth";
+import { canManageCommunity, getSessionUserFromRequest } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { GENERAL_COMMUNITY_SCOPE } from "@/lib/constants";
 import { createCommunityActivitySchema } from "@/lib/community-activity-validation";
@@ -9,38 +9,29 @@ import { isSameOriginMutation } from "@/lib/security";
 export async function GET(req: Request) {
   const user = await getSessionUserFromRequest(req);
   if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  if (!canVerifyResponders(user.role)) {
-    return NextResponse.json({ error: "Administrator role required." }, { status: 403 });
+  if (!canManageCommunity(user.role)) {
+    return NextResponse.json({ error: "Community management access required." }, { status: 403 });
+  }
+
+  const community = user.role === "COMMUNITY_LEADER"
+    ? await prisma.community.findUnique({
+        where: { leaderId: user.id },
+        select: { id: true },
+      })
+    : null;
+  if (user.role === "COMMUNITY_LEADER" && !community) {
+    return NextResponse.json({ error: "Community not found." }, { status: 404 });
   }
 
   const activities = await prisma.preventionActivity.findMany({
-    where: user.role === "SUPER_ADMIN"
-      ? {}
-      : {
-          OR: [
-            { institutionScope: user.institutionScope },
-            { institutionScope: GENERAL_COMMUNITY_SCOPE },
-          ],
-        },
+    where: user.role === "SUPER_ADMIN" ? {} : { communityId: community!.id },
     orderBy: [{ startsAt: "desc" }, { createdAt: "desc" }],
     take: 100,
     include: {
       participants: {
-        where: user.role === "SUPER_ADMIN"
-          ? {}
-          : {
-              user: {
-                is: {
-                  OR: [
-                    { institutionScope: user.institutionScope },
-                    { institutionScope: GENERAL_COMMUNITY_SCOPE },
-                  ],
-                },
-              },
-            },
         orderBy: { createdAt: "asc" },
         include: {
-          user: { select: { id: true, name: true, email: true } },
+          user: { select: { id: true, name: true } },
           reviewedBy: { select: { name: true } },
         },
       },
@@ -55,8 +46,8 @@ export async function POST(req: Request) {
   }
   const user = await getSessionUserFromRequest(req);
   if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  if (!canVerifyResponders(user.role)) {
-    return NextResponse.json({ error: "Administrator role required." }, { status: 403 });
+  if (!canManageCommunity(user.role)) {
+    return NextResponse.json({ error: "Community management access required." }, { status: 403 });
   }
 
   let body: unknown;
@@ -74,13 +65,33 @@ export async function POST(req: Request) {
     );
   }
 
+  const community = user.role === "COMMUNITY_LEADER"
+    ? await prisma.community.findUnique({
+        where: { leaderId: user.id },
+        select: { id: true, scope: true, status: true },
+      })
+    : null;
+  if (user.role === "COMMUNITY_LEADER" && !community) {
+    return NextResponse.json({ error: "Community not found." }, { status: 404 });
+  }
+  if (user.role === "COMMUNITY_LEADER" && community?.status === "SUSPENDED") {
+    return NextResponse.json(
+      {
+        error:
+          "This community is currently suspended by a Super Admin. New activities cannot be created until it is reactivated.",
+      },
+      { status: 403 }
+    );
+  }
+
   const activity = await prisma.preventionActivity.create({
     data: {
       ...parsed.data,
       startsAt: new Date(parsed.data.startsAt),
       endsAt: new Date(parsed.data.endsAt),
       createdById: user.id,
-      institutionScope: user.institutionScope,
+      institutionScope: community?.scope ?? GENERAL_COMMUNITY_SCOPE,
+      communityId: community?.id ?? null,
     },
   });
   await logAudit({

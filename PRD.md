@@ -6,7 +6,7 @@
 **Tagline:** You Are Not Alone.  
 **Product Category:** Community Protection, Anti-Bullying & Emergency Assistance Platform  
 **Document Type:** Product Requirements Document  
-**Version:** 1.2  
+**Version:** 1.4
 **Status:** Product Definition (Revised after review)  
 **Target Platform:** Responsive Web Application  
 **Primary Language:** Bahasa Indonesia and English  
@@ -21,6 +21,8 @@
 | 1.0     | -          | Initial product definition. |
 | 1.1     | 2026-12-08 | Added measurable targets (13.1); operations, coverage, triage and service levels (5.9); legal baseline, data retention, mandatory escalation, responder liability and threat model (7.7-7.11); responder verification procedure (COMM-003); requirement IDs for all eight features; production readiness and notification delivery strategy (10.5-10.6); anonymous follow-up and responder onboarding journeys (9.6-9.7); user stories and traceability (Appendices A-B). Clarified situational personas vs. system roles, native app scope, and separated product acceptance from engineering release gates (Section 15). |
 | 1.2     | 2026-12-08 | Added Quick Exit and discreet-use controls (6.6); evidence integrity and chain of custody (WITNESS-012); alternative reporting channels via WhatsApp and SMS (WITNESS-013); take-down assistance (RECOV-008); moderated peer support (3.10, COMM-009, COMM-010, ACAD-008); annual public transparency report (WARN-010); matching updates to threat model, retention, risks, metrics, priorities, roadmap, user stories, and traceability. |
+| 1.3     | 2026-12-10 | Reframed GUARDIAN Academy as an article and video library; added moderated community submissions, safe YouTube embeds, and separately administrator-verified education expert capability. |
+| 1.4     | 2026-12-10 | Replaced institution-admin access with Community Leader; added supported community proposals, distinct Super Admin decisions for community creation and leader appointment, and community-scoped membership/activity management. |
 
 ---
 
@@ -228,15 +230,15 @@ Verification and availability are separate states.
 - Case status management.
 - Audit visibility.
 
-## 3.8 Institution Administrator
+## 3.8 Community Leader
 
-**Description:** An administrator responsible for an authorized institutional scope.
+**Description:** A member appointed by a Super Admin to organize one approved local support community.
 
 **Needs:**
 
-- Relevant case overview.
-- Aggregate insights.
-- Authorized management capabilities.
+- A dedicated dashboard limited to their own community, with a clear link back to public GUARDIAN pages.
+- Community membership and activity management.
+- No access to incident cases, evidence, audit logs, responder verification, or victim location.
 
 ## 3.9 Super Administrator
 
@@ -244,8 +246,9 @@ Verification and availability are separate states.
 
 **Needs:**
 
-- Platform management.
+- A platform dashboard that centralizes management links and platform-wide operational queues.
 - Account and responder verification.
+- Separate decisions on proposed community creation and Community Leader appointment.
 - System configuration.
 - Audit and platform-level insights.
 
@@ -298,6 +301,8 @@ The initial product includes:
 - Take-down assistance for harmful online content (RECOV-008).
 - Moderated peer support, only once supervision capacity exists (COMM-009, COMM-010; P2).
 - Annual public transparency report (WARN-010; P2).
+- Community-contributed educational articles and moderated YouTube video resources (ACAD-009, ACAD-010).
+- A separate administrator-verified education expert capability (COMM-011).
 
 ## 4.2 Out of Scope for Initial Release
 
@@ -726,10 +731,10 @@ Show the share of unverified, duplicate, and incomplete reports, and a confidenc
 Flag a category-and-area pair for human review when its weekly count exceeds the mean plus two standard deviations of the preceding 8 weeks **and** reaches at least 5 reports (both parameters configurable). Every flag displays the rule, inputs, and threshold that produced it. No machine-learning prediction is used in the initial release.
 
 ### WARN-007: Human Review of Flags
-Flags are routed to an INSTITUTION_ADMIN or CASE_HANDLER in scope. The reviewer records a disposition (REVIEWED_NO_ACTION, ACTION_PLANNED, FALSE_SIGNAL). Flags are never presented as proof of wrongdoing.
+Flags are routed to a CASE_HANDLER in scope or SUPER_ADMIN. The reviewer records a disposition (REVIEWED_NO_ACTION, ACTION_PLANNED, FALSE_SIGNAL). Flags are never presented as proof of wrongdoing.
 
 ### WARN-008: Configurable Thresholds
-Institution administrators may adjust thresholds within bounds set by SUPER_ADMIN. All changes are audited.
+SUPER_ADMIN may adjust thresholds within approved bounds. All changes are audited.
 
 ### WARN-009: Access and Re-identification Control
 Detailed insights require authorization. Exports contain aggregates only. Overlapping aggregates that would allow subtraction-based re-identification are prevented through complementary suppression.
@@ -930,11 +935,9 @@ GUARDIAN Academy provides interactive education about bullying prevention, safe 
 ## Functional Requirements
 
 - Learning paths.
-- Educational modules.
-- Interactive scenarios.
-- Knowledge quizzes.
+- Educational articles and moderated video resources.
 - Learning progress.
-- Completion indicators.
+- Read/watched completion indicators.
 - Optional achievements.
 - Role-relevant learning materials.
 
@@ -953,8 +956,8 @@ Potential learning paths:
 ### ACAD-001: Learning Paths
 Learning paths contain ordered modules with estimated duration, and are tagged by relevant audience (all members, volunteers, responders, staff).
 
-### ACAD-002: Quizzes
-Quizzes give per-question feedback with a short explanation. Retakes are allowed. Passing thresholds are defined per path.
+### ACAD-002: Article and Video Resources
+Each learning path provides accessible reading materials and curated educational videos. Articles have clear headings and practical takeaways; videos identify their source and may be opened or embedded when supported.
 
 ### ACAD-003: Progress Tracking
 Progress is stored per user and visible only to that user and, for mandatory paths, to authorized verifiers (completion status only, not answers).
@@ -975,11 +978,28 @@ Modules work on low-bandwidth connections, with text-first rendering and optiona
 
 A mandatory path for peer supporters covering active listening, trauma-informed communication, boundaries, confidentiality and its limits, recognizing risk, escalation steps, safeguarding of minors, and self-care. It includes assessed practice scenarios and supervised trial conversations before the supporter goes live.
 
+### ACAD-009: Community Education Library
+
+- The Academy presents role-relevant articles and video resources, not question-and-answer quizzes as its primary learning experience.
+- Published video resources use a validated YouTube video ID and a privacy-enhanced embed. The interface explains how to copy a YouTube share link and states that externally hosted videos remain subject to YouTube availability and accessibility.
+- Content is categorized for people experiencing bullying, witnesses, parents/supporters, educators/staff, and general community members; Indonesian and English versions are supported.
+- Members may submit articles. Every submission remains pending until approved by an administrator or a verified prevention volunteer or verified education expert.
+- Only administrators and verified prevention volunteers or education experts may submit videos.
+- The submitter cannot approve their own content. Rejected submissions remain private to the submitter and reviewers.
+- Progress records whether a member marked an article read or a video watched; it is not represented as a quiz score or proof of competency.
+
+### ACAD-010: Content Review and Video Safety
+
+- Reviewers check factual accuracy, safeguarding language, source suitability, privacy, and whether advice encourages confrontation or unsafe intervention.
+- YouTube links are restricted to recognized YouTube URL formats; arbitrary external iframe URLs are not accepted.
+- Published content records its submitter, reviewer, review time, and decision. Review actions are auditable.
+- A video that is private, age-restricted, removed, or unavailable is clearly identified as externally unavailable; the platform does not claim to host or own it.
+
 ## Acceptance Criteria
 
 - Users can access learning paths.
 - Learning progress is tracked accurately.
-- Quizzes provide understandable feedback.
+- Articles and videos are accessible and categorized for the intended audience.
 - Scenarios do not encourage unsafe real-world intervention.
 - Educational content is accessible on mobile devices.
 
@@ -1089,7 +1109,7 @@ Additional capabilities are separate:
 
 - Prevention volunteer capability.
 - Verified emergency responder capability.
-- Authorized staff roles.
+- Super Admin administration and scoped Case Handler review.
 
 Being a member does not automatically provide responder privileges.
 
@@ -1171,6 +1191,35 @@ A written code of conduct defines prohibited behavior (for example confrontation
 - **User controls:** end the conversation at any time, block a supporter, report misconduct, and give optional feedback.
 - **Honest availability:** if no supporter is available, the product says so and offers other resources, with no fake waiting queue.
 
+### COMM-011: Education Expert Capability
+
+- Education experts are a capability separate from prevention volunteers and responder profiles.
+- Members apply with an expertise area and relevant qualifications/experience summary; sensitive identity documents are not collected through the public application form.
+- An authorized administrator approves or rejects the application and records a review note and timestamp.
+- Verified education experts may submit education articles/videos and review other members' education submissions. They cannot approve their own submissions.
+- This capability grants no access to incident cases, evidence, SOS dispatch, or victim location.
+
+### COMM-012: Supported Community Proposals
+
+- Any signed-in account may submit one pending community proposal with a name, area served, and written proposal.
+- The proposer cannot endorse their own proposal. Each other registered account may endorse it once; endorsements may be withdrawn while the proposal is pending.
+- A Super Admin may approve community creation only after at least five distinct accounts other than the proposer have endorsed it.
+- Super Admin decisions to create the community and appoint the proposer as Community Leader are separate. A community may be approved without appointing its proposer; that community remains without a leader until a later Super Admin appointment.
+- On approval, the proposer and endorsers become members. If appointed, the proposer receives the Community Leader role.
+
+### COMM-013: Community Membership and Leader Scope
+
+- Members may browse active communities, join or leave them, and register for activities only when they satisfy the activity's existing eligibility requirements and belong to its community.
+- A Community Leader may manage only the community to which they were appointed: its activities, registrations, and membership. Member names may be shown for community management, but personal contact details are not disclosed.
+- Community Leaders do not receive case, evidence, audit, responder-verification, or victim-location access by virtue of their role.
+- Community Leaders retain ordinary GUARDIAN member capabilities and can return to public GUARDIAN pages from their dashboard.
+
+### COMM-014: System Role Separation
+
+- System roles are MEMBER, CASE_HANDLER, COMMUNITY_LEADER, and SUPER_ADMIN. Prevention volunteer, education expert, and verified responder remain separate verified capabilities, not system roles.
+- CASE_HANDLER manages case work within the assigned case scope. SUPER_ADMIN controls platform-wide administration, verifies capabilities, reviews community proposals, and appoints Community Leaders.
+- Community proposals, community decisions, leader appointments, and membership changes are auditable.
+
 ## Acceptance Criteria
 
 - Responder verification follows all steps in COMM-003, including two-person approval.
@@ -1200,7 +1249,7 @@ Software alone does not protect anyone. This section defines who acts on reports
 | 0 | Automated system | 24/7 | Emergency fallback guidance, emergency numbers, session state handling, safe digital assistance. Never makes sensitive decisions. |
 | 1 | On-call case handler (primary and secondary) | 24/7 for CRITICAL items | Acknowledge and triage critical reports and unanswered SOS sessions. |
 | 2 | Case handlers | Defined business hours (extended hours for HIGH) | Review, safety screening, follow-up for HIGH, STANDARD, LOW. |
-| 3 | Supervisor (INSTITUTION_ADMIN, then SUPER_ADMIN) | Business hours plus on-call for breaches | Handle SLA breaches, appeals, conflicts of interest. |
+| 3 | Supervisor (CASE_HANDLER, then SUPER_ADMIN) | Business hours plus on-call for breaches | Handle SLA breaches, appeals, conflicts of interest. |
 
 If 24/7 human coverage is not staffed in a deployment, the interface must say so plainly (for example "Human review is not available right now. Please call 112 for emergencies.") and must not claim continuous human monitoring.
 
@@ -1522,13 +1571,14 @@ Threat model review: before pilot, after major feature changes, and at least ann
 
 | Role / Capability    | Main Responsibilities                                 |
 | -------------------- | ----------------------------------------------------- |
-| MEMBER               | Report, request assistance, learn, participate        |
-| Prevention Volunteer | Participate in prevention activities                  |
-| Verified Responder   | Accept authorized emergency assignments               |
-| Peer Supporter       | Provide moderated, non-clinical peer conversations and escalate risk |
+| MEMBER               | Report, request assistance, learn, join communities, and participate |
 | CASE_HANDLER         | Review and manage assigned cases                      |
-| INSTITUTION_ADMIN    | Manage authorized institutional scope                 |
-| SUPER_ADMIN          | Manage platform-wide configuration and administration |
+| COMMUNITY_LEADER     | Manage the appointed community's activities and membership only |
+| SUPER_ADMIN          | Platform-wide administration, capability verification, proposal decisions, and leader appointments |
+| Prevention Volunteer | Participate in prevention activities; separately reviewed capability |
+| Verified Responder   | Accept authorized emergency assignments; separately verified capability |
+| Education Expert     | Submit/review educational resources; separately reviewed capability |
+| Peer Supporter       | Provide moderated, non-clinical peer conversations and escalate risk |
 
 Important architecture principles:
 
@@ -1537,7 +1587,7 @@ Important architecture principles:
 3. Verification and availability are separate.
 4. A responder may also report incidents or request help.
 5. A responder's role does not eliminate their right to protection.
-6. Staff access must remain scoped.
+6. Case Handler access must remain scoped; Community Leaders have no case access.
 7. No ordinary membership should require institutional affiliation.
 8. Victim, Witness, and Family personas are situational and never separate roles (Section 3).
 9. Precise-location access, evidence access, and identity lookups are always logged.
@@ -2141,10 +2191,10 @@ Instead, it aims to make community protection more accessible, coordinated, tran
 | GUARDIAN Pulse | PULSE-001 to PULSE-011 | P0 | Activation time, alert delivery, first acceptance, location accuracy, resolution rate | State transition tests, concurrency test, notification delivery test, location policy review |
 | Witness Mode | WITNESS-001 to WITNESS-013 | P0 (001-011), P1 (012-013) | Submission rate, completion rate, screening completion | Role-based tests, anonymity review, evidence authorization tests |
 | Operations | OPS-001 to OPS-008 | P0 | First-response times, SLA adherence, UNANSWERED acknowledgement | Drills, queue audit, staffing review |
-| Community Network | COMM-001 to COMM-010 | P0 (verification), P1 (rest), P2 (peer support) | Training completion, re-verification, access policy violations | Verification audit, access tests |
+| Community Network | COMM-001 to COMM-011 | P0 (verification), P1 (rest), P2 (peer support) | Training completion, re-verification, access policy violations | Verification audit, access tests |
 | Case Transparency | CASE-001 to CASE-008 | P1 | Update cadence, status accuracy | Visibility tests, notification content review |
 | Safe Zone | ZONE-001 to ZONE-006 | P1 | Verified-record freshness | Data audit, UI review |
-| GUARDIAN Academy | ACAD-001 to ACAD-008 | P1 (001-007), P2 (008) | Path completion, module review currency | Content review, progress accuracy tests |
+| GUARDIAN Academy | ACAD-001 to ACAD-010 | P1 (001-007, 009-010), P2 (008) | Read/watch completion, review currency | Content review, progress accuracy and authorization tests |
 | Recovery Journey | RECOV-001 to RECOV-008 | P1 | Usefulness rating, resource availability | Encryption and access review, deletion test |
 | Early Warning | WARN-001 to WARN-010 | P1 (001-009), P2 (010) | Flag review disposition | Threshold tests, re-identification review |
 | Security and legal | Sections 7.1 to 7.11 | P0 | Zero tolerance privacy metrics | Threat model verification, legal review, penetration test |

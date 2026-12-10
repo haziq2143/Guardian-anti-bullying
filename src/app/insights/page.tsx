@@ -44,10 +44,20 @@ interface InsightsData {
     deltaPercent: number | null;
     direction: "INCREASE" | "DECREASE" | "STABLE" | "INSUFFICIENT_HISTORY";
   } | null;
+  transparencyReport?: {
+    period: number;
+    languageAvailability: string[];
+    methodology: string;
+    reportCountBand: string;
+    sosSessionCountBand: string;
+    verificationStatus: string;
+    limitations: string;
+  };
 }
 
 export default function InsightsPage() {
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
+  const isId = locale === "id";
   const [data, setData] = useState<InsightsData | null>(null);
   const [selectedCat, setSelectedCat] = useState<string>("ALL");
   const [hoveredBucket, setHoveredBucket] = useState<string | null>(null);
@@ -214,6 +224,52 @@ export default function InsightsPage() {
         </div>
       </header>
 
+      {data.transparencyReport && (
+        <section className="g-card p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="g-eyebrow text-[9px] text-teal-800">
+                {data.transparencyReport.languageAvailability.includes("id-ID") ? "ID / EN" : "EN"}
+              </p>
+              <h2 className="mt-1 font-display text-xl font-semibold text-slate-900">
+                {isId
+                  ? `Laporan transparansi tahunan ${data.transparencyReport.period}`
+                  : `Annual transparency report ${data.transparencyReport.period}`}
+              </h2>
+            </div>
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-900">
+              {isId && data.transparencyReport.verificationStatus === "DRAFT_FOR_ADMIN_REVIEW"
+                ? "DRAF UNTUK TINJAUAN ADMIN"
+                : data.transparencyReport.verificationStatus.replaceAll("_", " ")}
+            </span>
+          </div>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                {isId ? "Jumlah laporan" : "Report count"}
+              </dt>
+              <dd className="mt-1 text-lg font-bold text-slate-900">{data.transparencyReport.reportCountBand}</dd>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                {isId ? "Sesi SOS" : "SOS sessions"}
+              </dt>
+              <dd className="mt-1 text-lg font-bold text-slate-900">{data.transparencyReport.sosSessionCountBand}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-xs leading-5 text-slate-600">
+            {isId
+              ? `Nilai publik hanya menggunakan data agregat langsung tanpa identitas dengan ambang minimum ${data.minimumAggregateSize}. Data demonstrasi sintetis dikecualikan.`
+              : data.transparencyReport.methodology}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-slate-600">
+            {isId
+              ? "Jumlah laporan bukan konfirmasi independen atas insiden dan tidak menetapkan prevalensi ataupun kesalahan individu."
+              : data.transparencyReport.limitations}
+          </p>
+        </section>
+      )}
+
       {!data.detailedAccess && (
         <p className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950">
           {t.insights.publicThresholdNotice}
@@ -285,6 +341,13 @@ export default function InsightsPage() {
         {/* Interactive category bars */}
         <section className="g-card p-5 sm:p-6">
           <h2 className="g-section-title">{t.insights.chartCategories}</h2>
+          {data.recurringCategories.length === 0 ? (
+            <p className="g-empty mt-4 text-xs leading-relaxed text-slate-600">
+              {isId
+                ? `Belum ada kategori dengan minimal ${data.minimumAggregateSize} laporan langsung untuk ditampilkan secara publik.`
+                : `No category has reached the minimum of ${data.minimumAggregateSize} live reports for public display yet.`}
+            </p>
+          ) : (
           <div className="mt-4 space-y-3">
             {data.recurringCategories.map((c) => {
               const highlighted =
@@ -321,12 +384,20 @@ export default function InsightsPage() {
               );
             })}
           </div>
+          )}
         </section>
 
         {/* Time + area clusters */}
         <section className="g-card space-y-6 p-5 sm:p-6">
           <div>
             <h2 className="g-section-title">{t.insights.chartTime}</h2>
+            {data.timeDistribution.length === 0 ? (
+              <p className="g-empty mt-3 text-xs leading-relaxed text-slate-600">
+                {isId
+                  ? `Distribusi waktu disembunyikan hingga minimal ${data.minimumAggregateSize} laporan langsung terkumpul pada rentang waktu terkait.`
+                  : `Time buckets are withheld until at least ${data.minimumAggregateSize} live reports exist in a window.`}
+              </p>
+            ) : (
             <div className="mt-3 space-y-2">
               {data.timeDistribution.map((tb) => {
                 const widthPct = Math.round((tb.count / maxTimeCount) * 100);
@@ -362,12 +433,20 @@ export default function InsightsPage() {
                 );
               })}
             </div>
+            )}
           </div>
 
           <div className="border-t border-slate-100 pt-4">
             <h3 className="g-eyebrow text-[10px] text-slate-500">
               {t.insights.chartAreas}
             </h3>
+            {data.recurringAreas.length === 0 ? (
+              <p className="g-empty mt-2.5 text-xs leading-relaxed text-slate-600">
+                {isId
+                  ? `Klaster area hanya ditampilkan jika memenuhi ambang privasi (${data.minimumAggregateSize}+ laporan langsung).`
+                  : `Area clusters appear once they meet the privacy threshold (${data.minimumAggregateSize}+ live reports).`}
+              </p>
+            ) : (
             <div className="mt-2.5 space-y-2">
               {data.recurringAreas.map((a) => (
                 <div key={a.areaCluster} className="space-y-1 text-xs">
@@ -390,6 +469,7 @@ export default function InsightsPage() {
                 </div>
               ))}
             </div>
+            )}
           </div>
         </section>
       </div>
@@ -397,6 +477,13 @@ export default function InsightsPage() {
       {/* Case review status summary */}
       <section className="g-card p-5 sm:p-6">
         <h2 className="g-section-title">{t.insights.chartCaseStatus}</h2>
+        {data.caseStatusBreakdown.length === 0 ? (
+          <p className="g-empty mt-3 text-xs leading-relaxed text-slate-600">
+            {isId
+              ? `Ringkasan status kasus publik ditampilkan setelah minimal ${data.minimumAggregateSize} laporan langsung tercatat per status.`
+              : `Public case status counts appear once at least ${data.minimumAggregateSize} live reports exist in a status.`}
+          </p>
+        ) : (
         <div className="mt-3 flex flex-wrap gap-2.5">
           {data.caseStatusBreakdown.map((cs) => (
             <div
@@ -412,6 +499,7 @@ export default function InsightsPage() {
             </div>
           ))}
         </div>
+        )}
       </section>
     </PageTransition>
   );

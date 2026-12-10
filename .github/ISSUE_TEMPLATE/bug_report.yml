@@ -1,0 +1,40 @@
+name: Laporan bug
+description: Laporkan perilaku yang tidak sesuai agar tim dapat mereproduksinya.
+title: "[Bug] "
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Masalah
+      description: Apa yang terjadi?
+      placeholder: Jelaskan bug dengan singkat.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Langkah untuk mereproduksi
+      description: Tulis langkah-langkah sampai masalah muncul.
+      placeholder: |
+        1. Buka ...
+        2. Pilih ...
+        3. Hasilnya ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Hasil yang diharapkan
+      placeholder: Apa yang seharusnya terjadi?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser atau lingkungan
+      description: Contoh: Chrome di Windows, atau lokal dengan npm run dev.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Catatan tambahan
+      description: Jangan sertakan kata sandi, token, data korban, atau informasi sensitif.

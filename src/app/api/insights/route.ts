@@ -123,6 +123,23 @@ export async function GET(req: Request) {
     sosStatusBreakdown: detailedAccess
       ? sosCounts.map((s) => ({ status: s.status, count: s._count._all }))
       : [],
+    transparencyReport: {
+      period: new Date().getUTCFullYear(),
+      languageAvailability: ["id-ID", "en-US"],
+      methodology:
+        "Public values use only live de-identified aggregate records and a minimum aggregate size of 5. Synthetic demo records are excluded.",
+      reportCountBand:
+        liveReports.length >= MIN_AGGREGATE_SIZE
+          ? `${Math.floor(liveReports.length / 5) * 5}+`
+          : "<5",
+      sosSessionCountBand:
+        sosTotal >= MIN_AGGREGATE_SIZE
+          ? `${Math.floor(sosTotal / 5) * 5}+`
+          : "<5",
+      verificationStatus: "DRAFT_FOR_ADMIN_REVIEW",
+      limitations:
+        "Counts are not independent confirmation of incidents and do not establish prevalence or individual wrongdoing.",
+    },
   }, {
     headers: {
       "Cache-Control": detailedAccess ? "private, no-store" : "public, max-age=60, stale-while-revalidate=300",

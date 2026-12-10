@@ -100,6 +100,8 @@ export async function POST(req: Request) {
           reducedMotion: user.reducedMotion,
           soundAlertsEnabled: user.soundAlertsEnabled,
           browserNotificationsEnabled: user.browserNotificationsEnabled,
+          hasSafePin: false,
+          nearbyAlertsEnabled: false,
         },
       },
       { status: 201 }

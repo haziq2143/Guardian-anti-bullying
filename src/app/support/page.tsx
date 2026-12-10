@@ -18,7 +18,7 @@ import {
 } from "@/components/MotionPrimitives";
 
 export default function SupportCenterPage() {
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
   const [filter, setFilter] = useState<"ALL" | "IMMEDIATE" | "GUIDANCE" | "PREP">(
     "ALL"
   );
@@ -150,6 +150,31 @@ export default function SupportCenterPage() {
             );
           })}
         </div>
+      </section>
+
+      <section className="g-card p-5 sm:p-6">
+        <h2 className="g-section-title">
+          {locale === "id" ? "Pelaporan lewat WhatsApp atau SMS" : "Reporting through WhatsApp or SMS"}
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
+          {locale === "id"
+            ? "Nomor resmi dan bot tetap harus dikonfigurasi serta diverifikasi operator sebelum live. Hingga aktif, gunakan formulir web—pelapor melalui WhatsApp/SMS tidak boleh dianggap anonim."
+            : "An official number and bot must be configured and verified by the operator before live use. Until active, use the web form—WhatsApp/SMS reports must not be labeled anonymous."}
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          {[
+            locale === "id" ? "Kirim kategori dan deskripsi singkat" : "Send category and a short description",
+            locale === "id" ? "Pilih preferensi kontak aman" : "Choose a safe contact preference",
+            locale === "id" ? "Jika ada bahaya, hubungi 112 atau layanan darurat" : "If in danger, call 112 or official emergency services",
+          ].map((item) => (
+            <div key={item} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold leading-5 text-slate-700">
+              {item}
+            </div>
+          ))}
+        </div>
+        <Link href="/report" className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-teal-800 px-4 text-sm font-bold text-white">
+          {locale === "id" ? "Buka pelaporan web aman" : "Open secure web reporting"}
+        </Link>
       </section>
 
       {/* Guides Grid */}

@@ -1,62 +1,69 @@
 # GUARDIAN — System Architecture & Security Design
 
-## 1. Environment & Stack Rationale (Phase 1 Decision)
-- **Framework & Language:** Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
-- **Database & ORM:** Prisma ORM backed by **SQLite (`prisma/dev.db`)** for zero-credential, single-command local competition reproducibility.
-  - *PostgreSQL Note:* Local inspection verified PostgreSQL 18 on `:5432` requires superuser credentials not stored in the workspace and Docker Desktop daemon is stopped. Prisma schema is designed with portable relational types and can target PostgreSQL in production by updating `provider = "postgresql"` and `DATABASE_URL` in `.env`.
-- **Authentication & Sessions:** Password hashing with Node `crypto.scrypt` (`bcryptjs` fallback-free native CSPRNG salt) + HTTP-only `SameSite=Lax` HMAC-SHA256 signed session tokens (`jose`) paired with a server-side `Session` table for immediate revocation.
-- **Real-Time SOS Updates:** Server-Sent Events (`/api/sos/stream`) combined with deterministic polling fallback on active SOS & Responder views.
-- **Mapping:** Leaflet + OpenStreetMap (`leaflet`, rendered client-side only for authorized recipients during active SOS sessions), with full offline/GPS-denied landmark and emergency-contact fallback.
+## 1. Environment & Stack Rationale
+- **Framework & Language:** Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4 + Framer Motion.
+- **Database & ORM:** Prisma ORM (`@prisma/client`) backed by **SQLite (`prisma/dev.db`)** for zero-credential, single-command local competition reproducibility, with portable relational schema ready for **PostgreSQL** (`provider = "postgresql"`) on serverless/cloud production deployments.
+- **Authentication & Sessions:** Password hashing with Node `crypto.scrypt` (random 16-byte CSPRNG salt + `crypto.timingSafeEqual`) + HTTP-only `SameSite=Lax` HMAC-SHA256 signed JWT session tokens (`jose`) paired with a server-side `Session` table for immediate revocation.
+- **Real-Time SOS Updates:** Server-Sent Events (`/api/sos/stream`) that re-verify active session & responder verification state on every snapshot tick, paired with a deterministic 4-second polling fallback on `/sos` and `/responder` whenever SSE disconnects.
+- **Evidence Storage:** Pluggable storage adapter (`src/lib/evidence-storage.ts`) defaulting to non-public local disk (`storage/evidence/`) and supporting private **S3-compatible object storage** (AWS S3, Cloudflare R2, MinIO, Supabase Storage) when `EVIDENCE_STORAGE="s3"`.
+- **Mapping:** Leaflet + OpenStreetMap (`leaflet`, rendered client-side only for authorized recipients during active SOS sessions), with manual landmark (`MANUAL_APPROX`) and offline hotline (`OFFLINE_GUIDANCE`) fallbacks.
 
 ---
 
 ## 2. Core Data Model & Entities
-- `User`: Account credentials and membership identity. `role` is `MEMBER` (default), `CASE_HANDLER`, `INSTITUTION_ADMIN`, or `SUPER_ADMIN`. `institutionScope` defaults to `GENERAL_COMMUNITY` and is retained only for staff case routing, never for SOS dispatch.
+- `User`: Base membership identity, preferences, optional scrypt-hashed `safePinHash` & `duressPinHash`, and optional Nearby Community Alerts settings (`nearbyAlertsEnabled`, `nearbyBaseLat`, `nearbyBaseLng`, `nearbyRadiusKm`). `role` is `MEMBER` (default), `CASE_HANDLER`, `COMMUNITY_LEADER`, or `SUPER_ADMIN`. `institutionScope` defaults to `GENERAL_COMMUNITY` and is used strictly for staff case routing, never for SOS dispatch or member identity.
 - `Session`: Server-persisted revocation table (`id`, `userId`, `expiresAt`).
-- `ResponderProfile`: Separate optional capability record, one per user (`@unique userId`). `verificationStatus` (`PENDING`, `VERIFIED`, `REJECTED`, `SUSPENDED`), `isAvailable`, `baseLat`, `baseLng`, `radiusKm`, `skillsNote`, plus `appliedAt`, `ethicsAcceptedAt`, and `safetyProtocolAcceptedAt` consent timestamps. No government ID documents are stored. Pending/rejected/suspended profiles are forced `isAvailable=false`; approval sets it true.
-- `SosSession`: `alertType` (`SOS_NOW` | `HELP_ALERT`), `status`, temporary coordinates (`latitude`, `longitude`), `gpsFallbackMode`, `expiresAt`, `locationSharingEndedAt`, `acceptedByResponderId`.
-- `SosDispatch`: Links notified capability holders to a specific active `SosSession` with `approxDistanceMeters` and dispatch response state (`NOTIFIED`, `ACCEPTED`, `DECLINED`, `UNABLE`, `REVOKED`).
-- `SosAbuseReport`: Mechanism to flag abusive responders or suspicious SOS misuse.
-- `IncidentReport` & `CaseNote`: Confidential structured reporting (`PHYSICAL`, `VERBAL`, `PSYCHOLOGICAL`, `SOCIAL_EXCLUSION`, `CYBERBULLYING`, `SEXUAL_HARASSMENT`, `OTHER_SAFETY`), `classificationType` distinguishing ordinary conflict from repeated bullying/harassment/immediate threats, validated attachment metadata, tracking code (`GRD-2026-XXXX`), `caseStatus`, `assignedHandlerId`, `institutionScope`.
-- `EducationProgress`: Scenario completion per learning path (`victim`, `witness`, `parent`, `educator`, `community`).
-- `AuditLog`: Immutable append-only record of auth events, responder applications/approvals, SOS lifecycle transitions and dispatch/no-dispatch reasons, location views/denials, IDOR rejections, report submissions, and case updates.
-- `RateLimitBucket`: Persistent sliding-window request counter protecting SOS creation, report submission, and login endpoints.
+- `TrustedContact`: Up to 3 mutual/opt-outable GUARDIAN accounts designated by a member (`FAMILY`, `LOCAL_FRIEND`, `PARTNER`, `OTHER`) to receive active SOS/Duress precision coordinates & Remote Rescue tools (even from another city).
+- `SafetyCheckIn`: Server-side dead-man's switch timer (`ACTIVE` -> `COMPLETED` | `TRIGGERED` | `CANCELLED`) that auto-escalates an SOS using the last recorded coordinates if overdue without confirmation, and supports Duress PIN on stop.
+- `ResponderProfile`: Separate optional capability record (`@unique userId`). `verificationStatus` (`PENDING`, `VERIFIED`, `REJECTED`, `SUSPENDED`), `isAvailable`, `baseLat`, `baseLng`, `radiusKm`, `skillsNote`, plus `appliedAt`, `ethicsAcceptedAt`, and `safetyProtocolAcceptedAt` consent timestamps. No government ID documents are stored. Non-verified profiles are forced `isAvailable=false`.
+- `SosSession`, `SosDispatch` & `SosCommunityAck`: `alertType` (`SOS_NOW` | `HELP_ALERT`), 10-state machine, temporary coordinates (`latitude`, `longitude`), live GPS breadcrumb trail (`locationTrailJson`, up to 25 points) & `lastLocationAt` (persists last-known coordinates if signal drops), asymmetric `duressTriggered` + `silentMode` flags, `gpsFallbackMode`, 30-minute `expiresAt` (extended to 120 minutes on Duress), `locationSharingEndedAt`, `acceptedByResponderId`, per-responder dispatch rows (`NOTIFIED`, `ACCEPTED`, `DECLINED`, `UNABLE`, `REVOKED`), and `SosCommunityAck` records from opted-in nearby community members.
+- `SosAbuseReport`: Participant-submitted abuse flags (`RESPONDER` | `ALERT`) with `OPEN` / `REVIEWED` moderation status managed by `SUPER_ADMIN` via `/api/admin/abuse/[id]`.
+- `IncidentReport`, `CaseNote` & `VictimSafetyReview`: Confidential/minimal/anonymous structured reporting (7 categories, 6 classification types), reporter relationship (`SELF` | `WITNESS` | `FAMILY` | `OTHER`), SHA-256 evidence receipt hash & integrity verification, tracking code (`GRD-YYYY-XXXXXX`), one-time anonymous follow-up access code hash, staff-only `INTERNAL_NOTE` vs reporter-visible `FOLLOW_UP`, and mandatory human `VictimSafetyReview` workflow for third-party reports.
+- `SafeZoneLocation`: Community-suggested and Super Admin-verified support facilities (`PENDING` | `VERIFIED` | `REJECTED`) with source attribution.
+- `Community`, `CommunityMembership`, `CommunityProposal` & `CommunityProposalEndorsement`: Member-proposed local support communities requiring 5 endorsements from other accounts before `SUPER_ADMIN` approves creation and separately decides `COMMUNITY_LEADER` appointment.
+- `PreventionVolunteerApplication`, `PreventionActivity` & `PreventionActivityParticipant`: Separate prevention volunteer capability, community-scoped published activities, registration, and admin/leader-verified attendance.
+- `EducationProgress`, `EducationContributorApplication` & `LearningResource`: Five-audience learning library with progress tracking, separate verified education expert capability, and moderated community articles + safe `youtube-nocookie.com` video embeds.
+- `RecoveryEntry`: Strictly user-private voluntary mood check-ins and journals (exportable and deletable by the owner; zero staff/responder access).
+- `AuditLog`: Append-only security record of auth events, capability reviews, SOS lifecycle transitions, evidence downloads/mismatches, IDOR rejections, and administrative decisions.
+- `RateLimitBucket`: Persistent sliding/fixed-window request counter protecting login (per-email and per-device failed attempts), registration, SOS creation, incident reporting, and anonymous follow-up checks.
 
-### 2.1 Membership vs. Capability
-Membership and responder capability are orthogonal:
+### 2.1 Membership vs. Capabilities
+Membership and specialized capabilities are strictly orthogonal:
 
 | Concept | Stored in | Grants |
 |---|---|---|
-| Member identity | `User.role = MEMBER` | SOS, help alert, reporting, education, witness support |
-| Responder capability | `ResponderProfile` | Eligibility to receive nearby alerts **only** when `VERIFIED` + available |
-| Case administration | `User.role` + `institutionScope` | Scoped case review, notes, patterns, audit, capability review |
-
-A verified responder is still a member and may send SOS. The server derives capabilities with `buildMemberCapabilities()` instead of storing a second account type.
+| Base Member Identity | `User.role = MEMBER` | SOS, help alert, confidential/anonymous reporting, recovery, learning, joining/proposing communities |
+| Responder Capability | `ResponderProfile` | Eligibility to receive nearby SOS alerts **only** when `VERIFIED` + `isAvailable = true` |
+| Prevention Volunteer | `PreventionVolunteerApplication` | Eligibility to register for published prevention activities & contribute education resources (never SOS dispatch or case access) |
+| Education Expert | `EducationContributorApplication` | Eligibility to submit videos and moderate community learning resources (never SOS dispatch or case access) |
+| Community Governance | `User.role = COMMUNITY_LEADER` | Dedicated `/admin/community` workspace limited strictly to their own appointed community's members and activities |
+| Case & Platform Admin | `CASE_HANDLER` / `SUPER_ADMIN` | Scoped case triage (`CASE_HANDLER`) or platform-wide administration, capability verification, and audit logs (`SUPER_ADMIN`) |
 
 ---
 
 ## 3. Role-Based & Resource-Level Authorization Matrix
 
-| Capability | `MEMBER` | `MEMBER` + `PENDING` capability | `MEMBER` + `VERIFIED` capability | `CASE_HANDLER` | `INSTITUTION_ADMIN` | `SUPER_ADMIN` |
+| Capability | `MEMBER` | `MEMBER` + `PENDING` responder | `MEMBER` + `VERIFIED` responder | `CASE_HANDLER` | `COMMUNITY_LEADER` | `SUPER_ADMIN` |
 |---|---|---|---|---|---|---|
 | Trigger SOS / Cancel / Resolve own SOS | Yes | Yes | Yes | Yes | Yes | Yes |
-| Apply / reapply for responder capability | Yes | Reapply only after rejection | Already verified | Yes | Yes | Yes |
-| Receive Nearby SOS Alerts & Limited Map | No | **No (Strictly Blocked)** | Only active dispatched/accepted sessions | No | Escalation summary/audit | Audit view |
+| Apply / reapply for responder capability | Yes | Reapply after rejection | Already verified | Yes | Yes | Yes |
+| Receive Nearby SOS Alerts & Limited Map | No | **No (403 Blocked)** | Only active dispatched/accepted sessions | No | **No (Strictly Blocked)** | Audit view only |
 | Toggle responder availability | No | **No (Forced Off-Duty)** | Yes | No | No | No |
-| Verify / Reject / Suspend Responder Capability | No | No | No | No | Yes (platform-wide) | Yes (platform-wide) |
-| Submit Incident Report & View Own Tracking Status | Yes | Yes | Yes | Yes | Yes | Yes |
-| View/Manage Assigned Confidential Case Reports | No | **No (Strictly Blocked)** | **No (Strictly Blocked)** | Scoped / Assigned | Scoped Institution | Yes |
-| View Pattern Analyzer (Rule-Based) | Non-identifying trends only | Non-identifying trends only | Non-identifying trends only | Scoped Patterns | Scoped Patterns | Platform Patterns |
-| View Audit Logs | No | No | No | Case-specific history | Scoped Audit Logs | Full Audit Logs |
-| View Community Insights (De-identified) | Yes | Yes | Yes | Yes | Yes | Yes |
+| Verify / Reject / Suspend Responders | No | No | No | No | **No** | Yes (platform-wide) |
+| Submit Reports (Confidential / Anonymous) | Yes | Yes | Yes | Yes | Yes | Yes |
+| View/Manage Confidential Case Reports & Safety Reviews | No | **No** | **No** | Scoped / Assigned | **No (Strictly Blocked)** | Yes (All Scopes) |
+| Manage Own Support Community & Activities | No | No | No | No | Own Community Only | Yes (All Communities) |
+| Approve Community Proposals & Appoint Leaders | No | No | No | No | No | Yes (Separate Decisions) |
+| View Pattern Analyzer (Rule-Based) | No | No | No | Scoped Patterns | No | Platform Patterns |
+| View Audit Logs & Review SOS Abuse Reports | No | No | No | No | **No** | Full Access |
+| View Public Insights (Threshold `>= 5` Live) | Aggregate only | Aggregate only | Aggregate only | Detailed Scoped | Aggregate only | Detailed Global |
 
 ### 3.1 Geo-Based Dispatch
 - Discovery queries `ResponderProfile` for `verificationStatus = VERIFIED`, `isAvailable = true`, excluding the requesting member.
-- No role check and no institution/campus filter participates in dispatch.
-- Each candidate must have valid base coordinates. Distance uses the Haversine formula and candidates are sorted ascending by distance, capped at `MAX_DISPATCH_RESPONDERS` (5).
-- Effective radius is `min(RESPONDER_SEARCH_RADIUS_KM, responder.radiusKm)`. The platform value defaults to `10 km` and is capped at `50 km`.
-- If the member has no consented coordinates, or nobody matches, the session transitions to `UNANSWERED` with an audit reason (`NO_CONSENTED_COORDINATES_FOR_GEO_DISCOVERY` or `NO_VERIFIED_AVAILABLE_RESPONDER_IN_RADIUS`). There is no legacy institution fallback.
-- SSE snapshots and `/api/responder/alerts` gate alert payloads on verified capability + active dispatch; coordinates remain `null` until the responder accepts.
+- No role check and no institution/community filter participates in dispatch.
+- Candidates are distance-ranked via Haversine, capped at `MAX_DISPATCH_RESPONDERS` (5), using `min(RESPONDER_SEARCH_RADIUS_KM, responder.radiusKm)` (default `10 km`, capped at `50 km`).
+- If no consented coordinates exist or nobody matches inside the effective radius, the session transitions honestly to `UNANSWERED` with an audit reason.
+- Exact victim coordinates are redacted (`null`) until a verified dispatched responder explicitly accepts the assignment, and are immediately cleared on terminal status or expiry.
 
 ---
 
@@ -66,23 +73,23 @@ A verified responder is still a member and may send SOS. The server derives capa
 - `RESPONDER_NOTIFIED` -> `ACCEPTED` | `UNANSWERED` | `CANCELLED` | `EXPIRED` | `ESCALATED`
 - `ACCEPTED` -> `ASSISTANCE_IN_PROGRESS` | `RESOLVED` | `CANCELLED` | `ESCALATED` | `EXPIRED`
 - `ASSISTANCE_IN_PROGRESS` -> `RESOLVED` | `CANCELLED` | `ESCALATED` | `EXPIRED`
-- Terminal (`RESOLVED`, `CANCELLED`, `EXPIRED`): No transitions allowed; `locationSharingEndedAt` is stamped and coordinates are immediately redacted from all API responses.
+- `UNANSWERED` -> `DISPATCHING` | `ESCALATED` | `CANCELLED` | `EXPIRED` | `RESOLVED`
+- `ESCALATED` -> `ACCEPTED` | `ASSISTANCE_IN_PROGRESS` | `RESOLVED` | `CANCELLED` | `EXPIRED`
+- Terminal (`RESOLVED`, `CANCELLED`, `EXPIRED`): zero outgoing transitions; `locationSharingEndedAt` is stamped and coordinates are immediately redacted across all endpoints and SSE snapshots.
 
 ---
 
 ## 5. Security Boundaries
-1. **Zero Public Victim Coordinates:** No unauthenticated or public map endpoint returns SOS coordinates.
-2. **Short-Lived Location Access:** Active SOS defaults to 30-minute TTL (`expiresAt`); coordinates are withheld from `PENDING` responders, un-dispatched responders, other regular users, and anyone once terminal state or expiry is reached.
-3. **IDOR & Privilege Escalation Prevention:** Every resource route checks authenticated session + ownership/dispatch/scope in Prisma queries before returning data; denied access attempts return `403` and log `AuditLog(DENIED)`.
-4. **Evidence Upload Isolation:** Optional report attachments are validated by strict MIME/extension allowlist (`.png`, `.jpg`, `.webp`, `.pdf`) and size (`<= 2MB`), saved outside `public/` in `storage/evidence/`, and served exclusively via authorized `CASE_HANDLER`/`ADMIN` or original reporter endpoints with `X-Content-Type-Options: nosniff`.
-5. **No False Guarantees:** UI explicitly states GUARDIAN does not replace 112/110/119/SAPA 129 emergency services, does not guarantee absolute anonymity where accounts/logs exist, and never declares accused individuals guilty.
+1. **Zero Public Victim Coordinates:** No unauthenticated or public endpoint exposes SOS coordinates.
+2. **Short-Lived Location Access & Live SSE Revocation:** Active SOS defaults to 30-minute TTL (`expiresAt`); SSE re-verifies session and responder status every tick so suspended responders or revoked sessions lose access immediately.
+3. **Anonymous Reporting Isolation:** When `confidentialityMode = ANONYMOUS` is selected (even by a signed-in user), `reporterId`, `CaseNote`, and `AuditLog.actorId` store no link to the user account; follow-up uses only a hashed one-time secret access code.
+4. **CSRF, CSP & Rate Limiting:** Next.js 16 `src/proxy.ts` enforces same-origin CSRF verification on all mutating `/api/*` requests; `next.config.ts` emits `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`; persistent rate-limit buckets protect auth (per-email & per-device failed attempts), SOS, reporting, and follow-up lookups.
+5. **Evidence Upload Isolation & Integrity:** Attachments are validated by MIME allowlist + magic bytes (`PNG`, `JPEG`, `WEBP`, `PDF`, `<= 2 MB`), SHA-256 hashed at receipt, stored outside `public/` (local or private S3/R2), verified against stored hash on every download (quarantined with `409` on mismatch), and served with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
+6. **Asymmetric Anti-Coercion & Nearby Privacy Separation:** When a member enters their **Duress PIN** to cancel/resolve an SOS or stop a Check-In Timer, the server masks the session as `CANCELLED` (redacted coordinates, zero chimes) on the victim's device and immediately removes it from the public Nearby Community Alerts feed (blocking perpetrator reconnaissance on regular accounts), while silently keeping it `ESCALATED` with `duressActive = true` and live/last-known GPS breadcrumbs for Trusted Contacts and verified responders. Regular opted-in members on Nearby Community Alerts receive only coarse area labels and approximate distances — never victim identity or exact coordinates.
+7. **Honest Non-Overclaim Boundaries:** UI clearly states GUARDIAN complements rather than replaces 112/110/119/SAPA 129 emergency services, explicitly documents that hardware Volume-button triggers while screen-locked belong to a future Native Android Companion (not web browsers), never guarantees absolute anonymity, and never assigns guilt via automated analytics.
 
 ---
 
-## 6. Unified Membership Migration
-- Migration file: `prisma/migrations/20261207000000_unified_membership/migration.sql`.
-- Collapses `REGULAR_USER`, `COMMUNITY_RESPONDER`, and `VERIFIED_RESPONDER` into `MEMBER`, and assigns `GENERAL_COMMUNITY` to member rows.
-- Rebuilds `ResponderProfile` with `appliedAt`, `ethicsAcceptedAt`, and `safetyProtocolAcceptedAt`, preserving existing capability rows and forcing non-verified profiles off-duty.
-- Skips orphaned legacy profiles whose owning `User` no longer exists, preventing Prisma relation-include failures.
-- Does not delete users, reports, SOS sessions, or audit history. Existing `CAMPUS_MAIN` case-routing history remains readable by staff.
-- A pre-upgrade backup is stored at `prisma/dev.db.pre-unified-membership.bak`. After applying the SQL, `npx prisma db push` confirms schema sync.
+## 6. Database Migrations
+- `prisma/migrations/20261207000000_unified_membership/migration.sql`: Unifies legacy account roles into `MEMBER` and separates `ResponderProfile` capability.
+- `prisma/migrations/20261210000000_community_governance/migration.sql`: Replaces legacy `INSTITUTION_ADMIN` with `COMMUNITY_LEADER` and introduces community records, memberships, proposals, and endorsements.

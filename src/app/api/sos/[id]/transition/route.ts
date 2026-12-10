@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUserFromRequest } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { sosTransitionSchema } from "@/lib/validation";
 import {
   serializeSosForViewer,
@@ -34,10 +35,26 @@ export async function POST(
       actor: user,
       nextStatus: parsed.data.nextStatus as SosStatus,
       reason: parsed.data.reason,
+      pin: parsed.data.pin,
     });
 
+    const isTrustedContact =
+      updated.userId !== user.id
+        ? Boolean(
+            await prisma.trustedContact.findUnique({
+              where: {
+                ownerId_contactUserId: {
+                  ownerId: updated.userId,
+                  contactUserId: user.id,
+                },
+              },
+              select: { id: true },
+            })
+          )
+        : false;
+
     return NextResponse.json({
-      session: serializeSosForViewer(updated, user),
+      session: serializeSosForViewer(updated, user, { isTrustedContact }),
     });
   } catch (err) {
     if (err instanceof SosError) {

@@ -254,10 +254,10 @@ export function PreferencesProvider({
       <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
         {children}
 
-        {/* Accessible Live Toast Container */}
+        {/* Accessible Live Toast Container (positioned clear of DiscreetSafetyControls) */}
         <div
           aria-live="polite"
-          className="pointer-events-none fixed right-4 bottom-36 z-50 flex w-full max-w-sm flex-col gap-2 sm:bottom-5"
+          className="pointer-events-none fixed right-4 bottom-36 z-[65] flex w-full max-w-sm flex-col gap-2 sm:bottom-20"
         >
           <AnimatePresence>
             {toasts.map((toast) => (

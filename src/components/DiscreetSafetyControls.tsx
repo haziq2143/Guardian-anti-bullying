@@ -8,20 +8,57 @@ export function DiscreetSafetyControls() {
   const { locale } = usePreferences();
   const [hidden, setHidden] = useState(false);
   const previousTitle = useRef("");
+  const lastEscTimeRef = useRef(0);
 
   const hideScreen = useCallback(() => {
+    if (!hidden) {
+      previousTitle.current = document.title;
+    }
     setHidden(true);
-    document.title = locale === "id" ? "Berita" : "News";
-  }, [locale]);
+    document.title = locale === "id" ? "Catatan Belajar" : "Study Notes";
+  }, [hidden, locale]);
+
+  const restoreScreen = useCallback(() => {
+    setHidden(false);
+    if (previousTitle.current) {
+      document.title = previousTitle.current;
+    }
+  }, []);
 
   useEffect(() => {
     previousTitle.current = document.title;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") hideScreen();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+
+      if (hidden) {
+        restoreScreen();
+        return;
+      }
+
+      // Shift+Esc hides immediately; otherwise require a rapid double-Esc
+      // outside form controls so closing dropdowns or inputs never blanks the UI.
+      if (event.shiftKey) {
+        hideScreen();
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") {
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastEscTimeRef.current <= 600) {
+        lastEscTimeRef.current = 0;
+        hideScreen();
+      } else {
+        lastEscTimeRef.current = now;
+      }
     };
-    window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
-  }, [hideScreen]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hidden, hideScreen, restoreScreen]);
 
   const quickExit = () => {
     window.history.replaceState(null, "", "/");
@@ -33,12 +70,21 @@ export function DiscreetSafetyControls() {
       <button
         type="button"
         aria-label={locale === "id" ? "Tampilkan kembali GUARDIAN" : "Restore GUARDIAN"}
-        onClick={() => {
-          setHidden(false);
-          document.title = previousTitle.current;
-        }}
-        className="fixed inset-0 z-[90] cursor-pointer bg-slate-950"
-      />
+        onClick={restoreScreen}
+        className="fixed inset-0 z-[90] flex cursor-pointer flex-col items-center justify-between bg-[#f8f9fa] p-8 text-left text-slate-500"
+      >
+        <div className="w-full max-w-2xl space-y-3 pt-12">
+          <div className="h-4 w-40 rounded bg-slate-200/80" />
+          <div className="h-3 w-full rounded bg-slate-200/60" />
+          <div className="h-3 w-5/6 rounded bg-slate-200/60" />
+          <div className="h-3 w-2/3 rounded bg-slate-200/60" />
+        </div>
+        <span className="text-[11px] font-medium text-slate-400">
+          {locale === "id"
+            ? "Klik di mana saja atau tekan Esc untuk kembali"
+            : "Click anywhere or press Esc to return"}
+        </span>
+      </button>
     );
   }
 
@@ -47,8 +93,12 @@ export function DiscreetSafetyControls() {
       <button
         type="button"
         onClick={hideScreen}
-        title={locale === "id" ? "Sembunyikan layar (Esc)" : "Hide screen (Esc)"}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-300 bg-white/95 px-3 text-xs font-bold text-slate-700 shadow-md"
+        title={
+          locale === "id"
+            ? "Sembunyikan layar (Shift+Esc atau Esc 2x)"
+            : "Hide screen (Shift+Esc or double Esc)"
+        }
+        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-300 bg-white/95 px-3 text-xs font-bold text-slate-700 shadow-md transition hover:bg-slate-50"
       >
         <EyeOff className="h-4 w-4" />
         <span className="hidden sm:inline">{locale === "id" ? "Sembunyikan" : "Hide"}</span>
@@ -56,7 +106,7 @@ export function DiscreetSafetyControls() {
       <button
         type="button"
         onClick={quickExit}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-slate-900 px-3.5 text-xs font-bold text-white shadow-md"
+        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-slate-900 px-3.5 text-xs font-bold text-white shadow-md transition hover:bg-slate-800"
       >
         <LogOut className="h-4 w-4" />
         {locale === "id" ? "Keluar cepat" : "Quick Exit"}

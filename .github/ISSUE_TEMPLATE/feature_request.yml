@@ -1,0 +1,33 @@
+name: Usulan fitur
+description: Usulkan perubahan yang bermanfaat bagi pengguna GUARDIAN.
+title: "[Fitur] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Masalah atau kebutuhan
+      description: Siapa yang mengalami masalah ini dan dalam situasi apa?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Usulan solusi
+      description: Jelaskan perubahan yang kamu usulkan.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Kriteria selesai
+      description: Sebutkan hasil yang bisa diperiksa untuk memastikan fitur selesai.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: considerations
+    attributes:
+      label: Dampak atau pertimbangan
+      description: Apakah ini memengaruhi role, privasi, aksesibilitas, atau data sensitif?

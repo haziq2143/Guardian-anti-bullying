@@ -15,8 +15,36 @@ import {
   isValidCoordinates,
 } from "./geo";
 import { logAudit } from "./audit";
-import { AuthUser, isVerifiedResponder } from "./auth";
+import { AuthUser, isVerifiedResponder, verifyPassword } from "./auth";
 import { canStaffAccessScope } from "./scope";
+
+export interface LocationBreadcrumb {
+  lat: number;
+  lng: number;
+  accuracy: number | null;
+  ts: string;
+}
+
+const MAX_TRAIL_POINTS = 25;
+const DURESS_TTL_MINUTES = 120;
+const SIGNAL_STALE_MS = 90_000;
+
+export function parseLocationTrail(raw: string | null | undefined): LocationBreadcrumb[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is LocationBreadcrumb =>
+        Boolean(item) &&
+        typeof (item as LocationBreadcrumb).lat === "number" &&
+        typeof (item as LocationBreadcrumb).lng === "number" &&
+        typeof (item as LocationBreadcrumb).ts === "string"
+    );
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Configurable platform search radius for geo-based responder discovery.
@@ -88,6 +116,143 @@ export async function expireStaleSosSessions() {
   }
 }
 
+/**
+ * Server-side dead-man's switch: converts overdue SafetyCheckIn timers into
+ * active ESCALATED SOS alerts using the last recorded coordinates.
+ */
+export async function processOverdueSafetyCheckIns() {
+  const now = new Date();
+  const overdue = await prisma.safetyCheckIn.findMany({
+    where: {
+      status: "ACTIVE",
+      dueAt: { lte: now },
+    },
+    take: 25,
+  });
+
+  for (const checkIn of overdue) {
+    const claimed = await prisma.safetyCheckIn.updateMany({
+      where: { id: checkIn.id, status: "ACTIVE" },
+      data: { status: "TRIGGERED", completedAt: now },
+    });
+    if (claimed.count === 0) continue;
+
+    const existingActive = await prisma.sosSession.findFirst({
+      where: {
+        userId: checkIn.userId,
+        status: { in: [...ACTIVE_SOS_STATUSES] },
+      },
+      select: { id: true, status: true },
+    });
+
+    if (existingActive) {
+      if (existingActive.status !== "ESCALATED") {
+        await prisma.sosSession.update({
+          where: { id: existingActive.id },
+          data: { status: "ESCALATED" },
+        });
+      }
+      await prisma.safetyCheckIn.update({
+        where: { id: checkIn.id },
+        data: { triggeredSosId: existingActive.id },
+      });
+      continue;
+    }
+
+    const hasCoords = isValidCoordinates(checkIn.latitude, checkIn.longitude);
+    const initialTrail: LocationBreadcrumb[] = hasCoords
+      ? [
+          {
+            lat: checkIn.latitude!,
+            lng: checkIn.longitude!,
+            accuracy: null,
+            ts: now.toISOString(),
+          },
+        ]
+      : [];
+
+    const sos = await prisma.sosSession.create({
+      data: {
+        userId: checkIn.userId,
+        alertType: "SOS_NOW",
+        status: "ESCALATED",
+        latitude: hasCoords ? checkIn.latitude! : null,
+        longitude: hasCoords ? checkIn.longitude! : null,
+        locationLabel:
+          checkIn.locationLabel ||
+          checkIn.note ||
+          "Auto-escalated from overdue Safety Check-In Timer",
+        gpsFallbackMode: hasCoords ? "GPS" : "MANUAL_APPROX",
+        expiresAt: new Date(now.getTime() + DURESS_TTL_MINUTES * 60 * 1000),
+        lastLocationAt: hasCoords ? now : null,
+        locationTrailJson: JSON.stringify(initialTrail),
+        silentMode: true,
+      },
+    });
+
+    if (hasCoords) {
+      const eligibleResponders = await prisma.responderProfile.findMany({
+        where: {
+          verificationStatus: "VERIFIED",
+          isAvailable: true,
+          userId: { not: checkIn.userId },
+        },
+        select: { userId: true, baseLat: true, baseLng: true, radiusKm: true },
+      });
+      const platformRadiusKm = getResponderSearchRadiusKm();
+      const matched: { responderUserId: string; distanceMeters: number }[] = [];
+      for (const r of eligibleResponders) {
+        if (!isValidCoordinates(r.baseLat, r.baseLng)) continue;
+        const dist = calculateDistanceMeters(
+          checkIn.latitude!,
+          checkIn.longitude!,
+          r.baseLat,
+          r.baseLng
+        );
+        const effectiveRadiusKm = Math.min(
+          platformRadiusKm,
+          r.radiusKm > 0 ? r.radiusKm : platformRadiusKm
+        );
+        if (dist <= effectiveRadiusKm * 1000) {
+          matched.push({ responderUserId: r.userId, distanceMeters: dist });
+        }
+      }
+      matched.sort((a, b) => a.distanceMeters - b.distanceMeters);
+      const selected = matched.slice(0, MAX_DISPATCH_RESPONDERS);
+      if (selected.length > 0) {
+        await prisma.$transaction([
+          prisma.sosDispatch.createMany({
+            data: selected.map((m) => ({
+              sosSessionId: sos.id,
+              responderUserId: m.responderUserId,
+              approxDistanceMeters: m.distanceMeters,
+              status: "NOTIFIED",
+            })),
+          }),
+          prisma.sosSession.update({
+            where: { id: sos.id },
+            data: { dispatchedCount: selected.length },
+          }),
+        ]);
+      }
+    }
+
+    await prisma.safetyCheckIn.update({
+      where: { id: checkIn.id },
+      data: { triggeredSosId: sos.id },
+    });
+
+    await logAudit({
+      actorId: null,
+      action: "SAFETY_CHECKIN_AUTO_ESCALATED",
+      resourceType: "SosSession",
+      resourceId: sos.id,
+      outcome: "SUCCESS",
+      metadata: { checkInId: checkIn.id, hasCoords },
+    });
+  }
+}
+
 export async function createAndDispatchSos(params: {
   user: AuthUser;
   alertType: AlertType;
@@ -96,8 +261,10 @@ export async function createAndDispatchSos(params: {
   locationAccuracy?: number | null;
   locationLabel?: string;
   gpsFallbackMode: "GPS" | "MANUAL_APPROX" | "OFFLINE_GUIDANCE";
+  silentMode?: boolean;
 }) {
   await expireStaleSosSessions();
+  await processOverdueSafetyCheckIns();
 
   const existingActive = await prisma.sosSession.findFirst({
     where: {
@@ -121,7 +288,22 @@ export async function createAndDispatchSos(params: {
     );
   }
 
-  const expiresAt = new Date(Date.now() + SOS_TTL_MINUTES * 60 * 1000);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SOS_TTL_MINUTES * 60 * 1000);
+  const initialTrail: LocationBreadcrumb[] = hasCoords
+    ? [
+        {
+          lat: params.latitude!,
+          lng: params.longitude!,
+          accuracy:
+            typeof params.locationAccuracy === "number"
+              ? params.locationAccuracy
+              : null,
+          ts: now.toISOString(),
+        },
+      ]
+    : [];
+
   const created = await prisma.sosSession.create({
     data: {
       userId: params.user.id,
@@ -134,6 +316,9 @@ export async function createAndDispatchSos(params: {
       locationLabel: (params.locationLabel ?? "").trim().slice(0, 180),
       gpsFallbackMode: params.gpsFallbackMode,
       expiresAt,
+      lastLocationAt: hasCoords ? now : null,
+      locationTrailJson: JSON.stringify(initialTrail),
+      silentMode: Boolean(params.silentMode),
     },
   });
 
@@ -146,6 +331,7 @@ export async function createAndDispatchSos(params: {
     metadata: {
       alertType: params.alertType,
       gpsFallbackMode: params.gpsFallbackMode,
+      silentMode: Boolean(params.silentMode),
     },
   });
 
@@ -155,8 +341,6 @@ export async function createAndDispatchSos(params: {
     data: { status: "DISPATCHING" },
   });
 
-  // Capability-based discovery: verified + available responders only.
-  // No role filter and no institution/campus filter.
   const eligibleResponders = await prisma.responderProfile.findMany({
     where: {
       verificationStatus: "VERIFIED",
@@ -171,8 +355,6 @@ export async function createAndDispatchSos(params: {
   const matched: { responderUserId: string; distanceMeters: number }[] = [];
   const platformRadiusKm = getResponderSearchRadiusKm();
 
-  // Without explicit consented coordinates we cannot perform honest geo
-  // discovery. Do not fall back to institution scope; report no match instead.
   if (hasCoords) {
     for (const r of eligibleResponders) {
       if (!isValidCoordinates(r.baseLat, r.baseLng)) continue;
@@ -182,8 +364,6 @@ export async function createAndDispatchSos(params: {
         r.baseLat,
         r.baseLng
       );
-      // Both the platform search radius and the responder's own coverage
-      // radius must allow the alert.
       const effectiveRadiusKm = Math.min(
         platformRadiusKm,
         r.radiusKm > 0 ? r.radiusKm : platformRadiusKm
@@ -205,6 +385,7 @@ export async function createAndDispatchSos(params: {
       include: {
         dispatches: true,
         acceptedByResponder: { select: { id: true, name: true } },
+        communityAcks: { select: { userId: true, actionType: true } },
       },
     });
     await logAudit({
@@ -257,6 +438,66 @@ export async function createAndDispatchSos(params: {
     include: {
       dispatches: true,
       acceptedByResponder: { select: { id: true, name: true } },
+      communityAcks: { select: { userId: true, actionType: true } },
+    },
+  });
+}
+
+export async function updateSosLiveLocation(params: {
+  sosId: string;
+  actor: AuthUser;
+  latitude: number;
+  longitude: number;
+  locationAccuracy?: number | null;
+  locationLabel?: string;
+}) {
+  await expireStaleSosSessions();
+
+  const session = await prisma.sosSession.findUnique({
+    where: { id: params.sosId },
+  });
+  if (!session) throw new SosError("SOS session not found.", 404);
+  if (session.userId !== params.actor.id) {
+    throw new SosError("Only the SOS requester can update live coordinates.", 403);
+  }
+  if (TERMINAL_SOS_STATUSES.has(session.status as SosStatus)) {
+    throw new SosError("SOS session is already closed.", 409);
+  }
+
+  const now = new Date();
+  const existingTrail = parseLocationTrail(session.locationTrailJson);
+  const nextTrail = [
+    ...existingTrail,
+    {
+      lat: params.latitude,
+      lng: params.longitude,
+      accuracy:
+        typeof params.locationAccuracy === "number"
+          ? params.locationAccuracy
+          : null,
+      ts: now.toISOString(),
+    },
+  ].slice(-MAX_TRAIL_POINTS);
+
+  return prisma.sosSession.update({
+    where: { id: params.sosId },
+    data: {
+      latitude: params.latitude,
+      longitude: params.longitude,
+      locationAccuracy:
+        typeof params.locationAccuracy === "number"
+          ? params.locationAccuracy
+          : session.locationAccuracy,
+      ...(params.locationLabel
+        ? { locationLabel: params.locationLabel.trim().slice(0, 180) }
+        : {}),
+      lastLocationAt: now,
+      locationTrailJson: JSON.stringify(nextTrail),
+    },
+    include: {
+      dispatches: true,
+      acceptedByResponder: { select: { id: true, name: true } },
+      communityAcks: { select: { userId: true, actionType: true } },
     },
   });
 }
@@ -317,7 +558,6 @@ export async function responderRespondToSos(params: {
       data: { status: params.decision, respondedAt: new Date() },
     });
 
-    // Check if any NOTIFIED or ACCEPTED dispatches remain.
     const remaining = await prisma.sosDispatch.count({
       where: {
         sosSessionId: params.sosId,
@@ -346,11 +586,11 @@ export async function responderRespondToSos(params: {
       include: {
         dispatches: true,
         acceptedByResponder: { select: { id: true, name: true } },
+        communityAcks: { select: { userId: true, actionType: true } },
       },
     });
   }
 
-  // ACCEPT path — guarded against concurrent multi-responder acceptance race
   assertValidSosTransition(session.status as SosStatus, "ACCEPTED");
 
   const claimed = await prisma.sosSession.updateMany({
@@ -400,6 +640,7 @@ export async function responderRespondToSos(params: {
     include: {
       dispatches: true,
       acceptedByResponder: { select: { id: true, name: true } },
+      communityAcks: { select: { userId: true, actionType: true } },
     },
   });
 }
@@ -409,6 +650,7 @@ export async function transitionSosStatus(params: {
   actor: AuthUser;
   nextStatus: SosStatus;
   reason?: string;
+  pin?: string;
 }) {
   await expireStaleSosSessions();
 
@@ -421,11 +663,21 @@ export async function transitionSosStatus(params: {
   const isAcceptor =
     session.acceptedByResponderId === params.actor.id &&
     isVerifiedResponder(params.actor);
-  const isAdmin =
-    params.actor.role === "INSTITUTION_ADMIN" ||
-    params.actor.role === "SUPER_ADMIN";
+  const isAdmin = params.actor.role === "SUPER_ADMIN";
+  const isTrustedContact = !isCreator
+    ? Boolean(
+        await prisma.trustedContact.findUnique({
+          where: {
+            ownerId_contactUserId: {
+              ownerId: session.userId,
+              contactUserId: params.actor.id,
+            },
+          },
+          select: { id: true },
+        })
+      )
+    : false;
 
-  // Authorization rules by target transition
   if (params.nextStatus === "CANCELLED" && !(isCreator || isAdmin)) {
     await logAudit({
       actorId: params.actor.id,
@@ -449,13 +701,86 @@ export async function transitionSosStatus(params: {
 
   if (
     params.nextStatus === "RESOLVED" &&
-    !(isCreator || isAcceptor || isAdmin)
+    !(isCreator || isAcceptor || isTrustedContact || isAdmin)
   ) {
     throw new SosError("Unauthorized to resolve this SOS session.", 403);
   }
 
-  if (params.nextStatus === "ESCALATED" && !(isCreator || isAcceptor || isAdmin)) {
+  if (
+    params.nextStatus === "ESCALATED" &&
+    !(isCreator || isAcceptor || isTrustedContact || isAdmin)
+  ) {
     throw new SosError("Unauthorized to escalate this SOS session.", 403);
+  }
+
+  if (
+    isCreator &&
+    (params.nextStatus === "CANCELLED" || params.nextStatus === "RESOLVED") &&
+    !TERMINAL_SOS_STATUSES.has(session.status as SosStatus)
+  ) {
+    const ownerPins = await prisma.user.findUnique({
+      where: { id: session.userId },
+      select: { safePinHash: true, duressPinHash: true },
+    });
+
+    if (ownerPins?.safePinHash) {
+      if (!params.pin) {
+        throw new SosError(
+          "Safety PIN is required to end this SOS session.",
+          400
+        );
+      }
+
+      if (
+        ownerPins.duressPinHash &&
+        verifyPassword(params.pin, ownerPins.duressPinHash)
+      ) {
+        const now = new Date();
+        const extendedExpiry = new Date(
+          Math.max(
+            session.expiresAt.getTime(),
+            now.getTime() + DURESS_TTL_MINUTES * 60 * 1000
+          )
+        );
+        const duressUpdated = await prisma.sosSession.update({
+          where: { id: params.sosId },
+          data: {
+            duressTriggered: true,
+            duressTriggeredAt: now,
+            status: "ESCALATED",
+            expiresAt: extendedExpiry,
+            silentMode: true,
+          },
+          include: {
+            dispatches: true,
+            acceptedByResponder: { select: { id: true, name: true } },
+            communityAcks: { select: { userId: true, actionType: true } },
+          },
+        });
+
+        await logAudit({
+          actorId: params.actor.id,
+          action: "SOS_DURESS_TRIGGERED",
+          resourceType: "SosSession",
+          resourceId: params.sosId,
+          outcome: "SUCCESS",
+          metadata: { previousStatus: session.status, extendedMinutes: DURESS_TTL_MINUTES },
+        });
+
+        return duressUpdated;
+      }
+
+      if (!verifyPassword(params.pin, ownerPins.safePinHash)) {
+        await logAudit({
+          actorId: params.actor.id,
+          action: "SOS_PIN_DENIED",
+          resourceType: "SosSession",
+          resourceId: params.sosId,
+          outcome: "DENIED",
+        });
+        throw new SosError("Incorrect safety PIN.", 403);
+      }
+    }
   }
 
   assertValidSosTransition(session.status as SosStatus, params.nextStatus);
@@ -477,6 +802,7 @@ export async function transitionSosStatus(params: {
     include: {
       dispatches: true,
       acceptedByResponder: { select: { id: true, name: true } },
+      communityAcks: { select: { userId: true, actionType: true } },
     },
   });
 
@@ -502,10 +828,6 @@ export async function transitionSosStatus(params: {
   return updated;
 }
 
-/**
- * Strict server-side redaction: never leak victim coordinates to unverified accounts,
- * non-dispatched users, or after session termination.
- */
 export function serializeSosForViewer(
   session: {
     id: string;
@@ -522,6 +844,11 @@ export function serializeSosForViewer(
     endedReason: string | null;
     acceptedByResponderId: string | null;
     dispatchedCount: number;
+    duressTriggered?: boolean;
+    duressTriggeredAt?: Date | null;
+    lastLocationAt?: Date | null;
+    locationTrailJson?: string;
+    silentMode?: boolean;
     createdAt: Date;
     updatedAt: Date;
     dispatches?: {
@@ -530,13 +857,15 @@ export function serializeSosForViewer(
       approxDistanceMeters: number;
     }[];
     acceptedByResponder?: { id: string; name: string } | null;
+    communityAcks?: { userId: string; actionType: string }[];
     user?: { name: string; institutionScope?: string };
   },
-  viewer: AuthUser
+  viewer: AuthUser,
+  options?: { isTrustedContact?: boolean }
 ) {
   const isCreator = session.userId === viewer.id;
   const isAdmin =
-    (viewer.role === "SUPER_ADMIN" || viewer.role === "INSTITUTION_ADMIN") &&
+    viewer.role === "SUPER_ADMIN" &&
     canStaffAccessScope(
       viewer.role,
       viewer.institutionScope,
@@ -546,6 +875,8 @@ export function serializeSosForViewer(
     (d) => d.responderUserId === viewer.id
   );
   const isActive = !TERMINAL_SOS_STATUSES.has(session.status as SosStatus);
+  const isTrustedContactViewer = Boolean(options?.isTrustedContact);
+  const isTrustedContact = isTrustedContactViewer && isActive;
 
   const isAuthorizedAcceptedResponder =
     isVerifiedResponder(viewer) &&
@@ -560,15 +891,51 @@ export function serializeSosForViewer(
   if (
     !isCreator &&
     !isAdmin &&
+    !isTrustedContactViewer &&
     !isAuthorizedAcceptedResponder &&
     !isAuthorizedNotifiedResponder
   ) {
     return null;
   }
 
-  // Coordinates only shown to creator while active, or explicitly ACCEPTED verified responder while active
+  if (session.duressTriggered && isCreator && !isAdmin) {
+    return {
+      id: session.id,
+      alertType: session.alertType,
+      status: "CANCELLED",
+      gpsFallbackMode: session.gpsFallbackMode,
+      locationLabel: session.locationLabel,
+      latitude: null,
+      longitude: null,
+      locationAccuracy: null,
+      locationSharingActive: false,
+      locationSharingEndedAt: session.duressTriggeredAt ?? session.updatedAt,
+      endedReason: "Cancelled by requester",
+      approxDistanceText: null,
+      myDispatchStatus: null,
+      dispatchOutcome: "NOT_DISPATCHED",
+      acceptedByResponderName: null,
+      dispatchedCount: session.dispatchedCount,
+      communityHelpersCount: 0,
+      duressActive: false,
+      silentMode: Boolean(session.silentMode),
+      lastLocationAt: null,
+      signalStale: false,
+      locationTrail: [] as LocationBreadcrumb[],
+      expiresAt: session.expiresAt,
+      createdAt: session.createdAt,
+    };
+  }
+
   const canSeeExactCoords =
-    isActive && (isCreator || isAuthorizedAcceptedResponder);
+    isActive && (isCreator || isTrustedContact || isAuthorizedAcceptedResponder);
+
+  const trail = canSeeExactCoords
+    ? parseLocationTrail(session.locationTrailJson)
+    : [];
+  const lastLoc = session.lastLocationAt ?? (session.latitude !== null ? session.createdAt : null);
+  const signalStale =
+    Boolean(isActive && lastLoc && Date.now() - lastLoc.getTime() > SIGNAL_STALE_MS);
 
   return {
     id: session.id,
@@ -585,8 +952,6 @@ export function serializeSosForViewer(
     locationSharingActive: isActive && session.locationSharingEndedAt === null,
     locationSharingEndedAt: session.locationSharingEndedAt,
     endedReason: session.endedReason,
-    // Privacy-preserving distance only. Exact coordinates remain hidden until
-    // an authorized verified responder accepts the assignment.
     approxDistanceText: myDispatch
       ? formatApproxDistance(myDispatch.approxDistanceMeters)
       : null,
@@ -599,7 +964,128 @@ export function serializeSosForViewer(
         : "NOT_DISPATCHED",
     acceptedByResponderName: session.acceptedByResponder?.name ?? null,
     dispatchedCount: session.dispatchedCount,
+    communityHelpersCount: session.communityAcks?.length ?? 0,
+    duressActive: Boolean(session.duressTriggered && !isCreator),
+    silentMode: Boolean(session.silentMode),
+    lastLocationAt: canSeeExactCoords ? lastLoc : null,
+    signalStale,
+    locationTrail: trail,
+    requesterName: isTrustedContact ? session.user?.name ?? null : undefined,
     expiresAt: session.expiresAt,
     createdAt: session.createdAt,
   };
+}
+
+export async function getNearbyCommunityAlertsForUser(viewer: AuthUser) {
+  await expireStaleSosSessions();
+  await processOverdueSafetyCheckIns();
+
+  const prefs = await prisma.user.findUnique({
+    where: { id: viewer.id },
+    select: {
+      nearbyAlertsEnabled: true,
+      nearbyBaseLat: true,
+      nearbyBaseLng: true,
+      nearbyRadiusKm: true,
+    },
+  });
+
+  if (
+    !prefs?.nearbyAlertsEnabled ||
+    !isValidCoordinates(prefs.nearbyBaseLat, prefs.nearbyBaseLng)
+  ) {
+    return [];
+  }
+
+  const activeSessions = await prisma.sosSession.findMany({
+    where: {
+      status: { in: [...ACTIVE_SOS_STATUSES] },
+      userId: { not: viewer.id },
+      duressTriggered: false,
+      latitude: { not: null },
+      longitude: { not: null },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 30,
+    include: {
+      communityAcks: { select: { userId: true, actionType: true } },
+    },
+  });
+
+  const maxRadiusMeters = Math.min(15, Math.max(0.5, prefs.nearbyRadiusKm)) * 1000;
+  const results = [];
+
+  for (const s of activeSessions) {
+    if (!isValidCoordinates(s.latitude, s.longitude)) continue;
+    const distanceMeters = calculateDistanceMeters(
+      prefs.nearbyBaseLat!,
+      prefs.nearbyBaseLng!,
+      s.latitude!,
+      s.longitude!
+    );
+    if (distanceMeters > maxRadiusMeters) continue;
+
+    const myAck = s.communityAcks.find((a) => a.userId === viewer.id);
+    const coarseArea =
+      s.locationLabel && !/^GPS\s*\(/i.test(s.locationLabel)
+        ? s.locationLabel
+        : "Nearby community area";
+
+    results.push({
+      id: s.id,
+      alertType: s.alertType,
+      status: s.status,
+      approxDistanceMeters: distanceMeters,
+      approxDistanceText: formatApproxDistance(distanceMeters),
+      coarseAreaLabel: coarseArea,
+      helpersCount: s.communityAcks.length,
+      acknowledgedByMe: Boolean(myAck),
+      myActionType: myAck?.actionType ?? null,
+      createdAt: s.createdAt,
+      expiresAt: s.expiresAt,
+    });
+  }
+
+  return results.sort((a, b) => a.approxDistanceMeters - b.approxDistanceMeters);
+}
+
+export async function getTrustedContactAlertsForUser(viewer: AuthUser) {
+  await expireStaleSosSessions();
+  await processOverdueSafetyCheckIns();
+
+  const links = await prisma.trustedContact.findMany({
+    where: { contactUserId: viewer.id },
+    select: { ownerId: true, relationship: true },
+  });
+  if (links.length === 0) return [];
+
+  const relationshipByOwner = new Map(links.map((l) => [l.ownerId, l.relationship]));
+  const ownerIds = links.map((l) => l.ownerId);
+
+  const sessions = await prisma.sosSession.findMany({
+    where: {
+      userId: { in: ownerIds },
+      status: { in: [...ACTIVE_SOS_STATUSES] },
+    },
+    orderBy: [{ duressTriggered: "desc" }, { createdAt: "desc" }],
+    include: {
+      user: { select: { name: true, institutionScope: true } },
+      dispatches: true,
+      acceptedByResponder: { select: { id: true, name: true } },
+      communityAcks: { select: { userId: true, actionType: true } },
+    },
+  });
+
+  return sessions
+    .map((s) => {
+      const serialized = serializeSosForViewer(s, viewer, {
+        isTrustedContact: true,
+      });
+      if (!serialized) return null;
+      return {
+        ...serialized,
+        relationship: relationshipByOwner.get(s.userId) ?? "FAMILY",
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
 }

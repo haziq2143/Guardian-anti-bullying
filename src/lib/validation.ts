@@ -33,6 +33,14 @@ export const createSosSchema = z.object({
   longitude: z.number().min(-180).max(180).nullable().optional(),
   locationAccuracy: z.number().min(0).max(50000).nullable().optional(),
   locationLabel: z.string().trim().max(180).optional(),
+  silentMode: z.boolean().optional(),
+});
+
+export const updateSosLocationSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  locationAccuracy: z.number().min(0).max(50000).nullable().optional(),
+  locationLabel: z.string().trim().max(180).optional(),
 });
 
 export const sosRespondSchema = z.object({
@@ -42,6 +50,7 @@ export const sosRespondSchema = z.object({
 export const sosTransitionSchema = z.object({
   nextStatus: z.enum(SOS_STATUSES),
   reason: z.string().trim().max(200).optional(),
+  pin: z.string().trim().max(12).optional(),
 });
 
 export const sosAbuseSchema = z.object({

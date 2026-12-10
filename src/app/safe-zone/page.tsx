@@ -319,7 +319,7 @@ export default function SafeZonePage() {
           <h2 className="font-display text-xl font-semibold text-slate-900">{copy.suggestTitle}</h2>
           <p className="mt-1 text-sm leading-6 text-slate-600">{copy.suggestDesc}</p>
         </div>
-        {user?.role && (user.role === "INSTITUTION_ADMIN" || user.role === "SUPER_ADMIN") && (
+        {user?.role === "SUPER_ADMIN" && (
           <Link href="/admin/safe-zones" className="inline-flex min-h-10 items-center rounded-xl border border-teal-700 px-4 py-2 text-sm font-bold text-teal-900 hover:bg-teal-50">{copy.adminReview}</Link>
         )}
         <form onSubmit={submitSuggestion} className="grid gap-3 sm:grid-cols-2">

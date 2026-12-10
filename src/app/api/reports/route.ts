@@ -13,6 +13,8 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { logAudit } from "@/lib/audit";
 import { getRateLimitClientKey, isSameOriginMutation } from "@/lib/security";
 import { newEvidenceStoredName, storeEvidence } from "@/lib/evidence-storage";
+import { encodeCursor, parsePagingRequest } from "@/lib/pagination";
+import type { Prisma } from "@prisma/client";
 
 function verifyMagicBytes(mime: string, buf: Buffer): boolean {
   if (buf.length < 4) return false;
@@ -61,26 +63,61 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
 
+  const pagingResult = parsePagingRequest(new URL(req.url));
+  if (!pagingResult.ok) {
+    return NextResponse.json({ error: pagingResult.error }, { status: 400 });
+  }
+  const { paging } = pagingResult;
+
   // Strictly scoped to the authenticated user's own submitted reports.
-  const reports = await prisma.incidentReport.findMany({
-    where: { reporterId: user.id },
-    orderBy: { createdAt: "desc" },
-    include: {
-      assignedHandler: { select: { id: true, name: true } },
-      notes: {
-        where: { noteType: { not: "INTERNAL_NOTE" } },
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          noteType: true,
-          content: true,
-          createdAt: true,
+  const baseWhere: Prisma.IncidentReportWhereInput = { reporterId: user.id };
+  const where: Prisma.IncidentReportWhereInput = paging.cursor
+    ? {
+        ...baseWhere,
+        OR: [
+          { createdAt: { lt: new Date(paging.cursor.createdAt) } },
+          {
+            createdAt: new Date(paging.cursor.createdAt),
+            id: { lt: paging.cursor.id },
+          },
+        ],
+      }
+    : baseWhere;
+
+  const [reports, total] = await Promise.all([
+    prisma.incidentReport.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(paging.paginated ? { take: paging.limit + 1 } : {}),
+      include: {
+        assignedHandler: { select: { id: true, name: true } },
+        notes: {
+          where: { noteType: { not: "INTERNAL_NOTE" } },
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            noteType: true,
+            content: true,
+            createdAt: true,
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.incidentReport.count({ where: baseWhere }),
+  ]);
 
-  const safeReports = reports.map((r) => ({
+  const hasMore = paging.paginated && reports.length > paging.limit;
+  const pageReports = hasMore ? reports.slice(0, paging.limit) : reports;
+  const last = pageReports[pageReports.length - 1];
+  const nextCursor =
+    hasMore && last
+      ? encodeCursor({
+          createdAt: last.createdAt.toISOString(),
+          id: last.id,
+        })
+      : null;
+
+  const safeReports = pageReports.map((r) => ({
     id: r.id,
     trackingCode: r.trackingCode,
     confidentialityMode: r.confidentialityMode,
@@ -105,7 +142,7 @@ export async function GET(req: Request) {
     updatedAt: r.updatedAt,
   }));
 
-  return NextResponse.json({ reports: safeReports });
+  return NextResponse.json({ reports: safeReports, total, nextCursor });
 }
 
 export async function POST(req: Request) {
@@ -183,6 +220,8 @@ export async function POST(req: Request) {
     let evidenceStoredName: string | null = null;
     let evidenceMimeType: string | null = null;
     let evidenceSizeBytes: number | null = null;
+    let evidenceSha256: string | null = null;
+    let evidenceReceivedAt: Date | null = null;
 
     if (uploadedFile) {
       if (!ALLOWED_EVIDENCE_MIME.has(uploadedFile.type)) {
@@ -215,6 +254,8 @@ export async function POST(req: Request) {
 
       const ext = extensionForMime(uploadedFile.type);
       const safeStoredName = newEvidenceStoredName(ext);
+      evidenceSha256 = crypto.createHash("sha256").update(fileBuffer).digest("hex");
+      evidenceReceivedAt = new Date();
       await storeEvidence({
         storedName: safeStoredName,
         bytes: fileBuffer,
@@ -231,12 +272,22 @@ export async function POST(req: Request) {
       .randomBytes(3)
       .toString("hex")
       .toUpperCase()}`;
+    const anonymousAccessCode =
+      parsed.data.confidentialityMode === "ANONYMOUS"
+        ? crypto.randomBytes(18).toString("base64url")
+        : null;
+    const priority = parsed.data.needsImmediateHelp
+      ? "CRITICAL"
+      : parsed.data.isOngoing
+        ? "HIGH"
+        : "STANDARD";
+
+    const isAnonymous = parsed.data.confidentialityMode === "ANONYMOUS";
 
     const created = await prisma.incidentReport.create({
       data: {
         trackingCode,
-        reporterId:
-          parsed.data.confidentialityMode === "ANONYMOUS" ? null : user?.id ?? null,
+        reporterId: isAnonymous ? null : user?.id ?? null,
         confidentialityMode: parsed.data.confidentialityMode,
         reporterRelationship: parsed.data.reporterRelationship,
         category: parsed.data.category,
@@ -252,13 +303,24 @@ export async function POST(req: Request) {
         evidenceStoredName,
         evidenceMimeType,
         evidenceSizeBytes,
+        evidenceSha256,
+        evidenceReceivedAt,
+        evidenceProcessedAt: evidenceStoredName ? evidenceReceivedAt : null,
+        evidenceIntegrityStatus: evidenceSha256 ? "VERIFIED_AT_RECEIPT" : "NOT_APPLICABLE",
+        evidenceMetadataStripped: false,
+        priority,
+        anonymousAccessHash: anonymousAccessCode
+          ? crypto.createHash("sha256").update(anonymousAccessCode).digest("hex")
+          : null,
         caseStatus: "SUBMITTED",
-        institutionScope: user?.institutionScope ?? GENERAL_COMMUNITY_SCOPE,
+        institutionScope: isAnonymous
+          ? GENERAL_COMMUNITY_SCOPE
+          : user?.institutionScope ?? GENERAL_COMMUNITY_SCOPE,
         isSyntheticDemo: false,
       },
     });
 
-    if (user) {
+    if (user && !isAnonymous) {
       await prisma.caseNote.create({
         data: {
           reportId: created.id,
@@ -270,7 +332,7 @@ export async function POST(req: Request) {
     }
 
     await logAudit({
-      actorId: user?.id ?? null,
+      actorId: isAnonymous ? null : user?.id ?? null,
       action: "REPORT_CREATED",
       resourceType: "IncidentReport",
       resourceId: created.id,
@@ -279,8 +341,9 @@ export async function POST(req: Request) {
         trackingCode: created.trackingCode,
         category: created.category,
         hasEvidenceFile: Boolean(created.evidenceStoredName),
-        anonymousSubmission: created.confidentialityMode === "ANONYMOUS",
-        canManageCasesCaller: user ? canManageCases(user.role) : false,
+        evidenceSha256,
+        anonymousSubmission: isAnonymous,
+        canManageCasesCaller: !isAnonymous && user ? canManageCases(user.role) : false,
       },
     });
 
@@ -293,6 +356,7 @@ export async function POST(req: Request) {
           category: created.category,
           confidentialityMode: created.confidentialityMode,
           hasEvidenceFile: Boolean(created.evidenceStoredName),
+          anonymousAccessCode,
           createdAt: created.createdAt,
         },
       },

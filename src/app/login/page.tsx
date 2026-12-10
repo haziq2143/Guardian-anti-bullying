@@ -43,7 +43,9 @@ export default function LoginPage() {
       const role = data.user?.role;
       if (role === "CASE_HANDLER") {
         router.push("/cases");
-      } else if (role === "INSTITUTION_ADMIN" || role === "SUPER_ADMIN") {
+      } else if (role === "COMMUNITY_LEADER") {
+        router.push("/admin/community");
+      } else if (role === "SUPER_ADMIN") {
         router.push("/admin");
       } else {
         // Members land on their unified dashboard, where the responder

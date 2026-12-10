@@ -2,358 +2,336 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BadgeCheck, CalendarDays, Plus, Save, Users, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Ban,
+  CalendarDays,
+  Clock3,
+  Users,
+} from "lucide-react";
+import { useAuth } from "@/components/AuthProvider";
+import { PageSkeleton } from "@/components/LoadingSkeleton";
 import { PageTransition } from "@/components/MotionPrimitives";
 import { usePreferences } from "@/components/PreferencesProvider";
 
-type ActivityFormat = "ONLINE" | "IN_PERSON" | "HYBRID";
-type ActivityStatus = "DRAFT" | "PUBLISHED" | "CANCELLED" | "COMPLETED";
-type AttendanceStatus = "REGISTERED" | "CANCELLED" | "VERIFIED" | "NO_SHOW";
+interface CommunitySummary {
+  id: string;
+  name: string;
+  area: string;
+  status: string;
+  warningCount?: number;
+  warningNote?: string;
+  warnedAt?: string | null;
+  suspensionReason?: string;
+  suspendedAt?: string | null;
+  memberCount: number;
+  activityCount: number;
+}
 
-interface ActivityForm {
+interface CommunityActivity {
+  id: string;
   title: string;
-  description: string;
-  format: ActivityFormat;
+  status: "DRAFT" | "PUBLISHED" | "CANCELLED" | "COMPLETED";
+  format: "ONLINE" | "IN_PERSON" | "HYBRID";
+  startsAt: string;
+  endsAt: string;
   location: string;
-  startsAt: string;
-  endsAt: string;
-  status: ActivityStatus;
 }
 
-interface ActivityParticipant {
-  id: string;
-  status: AttendanceStatus;
-  reviewedAt: string | null;
-  user: { id: string; name: string; email: string };
-  reviewedBy: { name: string } | null;
-}
-
-interface Activity extends ActivityForm {
-  id: string;
-  startsAt: string;
-  endsAt: string;
-  participants: ActivityParticipant[];
-}
-
-type ActivityFieldUpdater = <K extends keyof ActivityForm>(
-  field: K,
-  next: ActivityForm[K]
-) => void;
-
-const emptyActivity: ActivityForm = {
-  title: "",
-  description: "",
-  format: "ONLINE",
-  location: "",
-  startsAt: "",
-  endsAt: "",
-  status: "DRAFT",
-};
-
-function updateActivityField<K extends keyof ActivityForm>(
-  current: ActivityForm,
-  field: K,
-  next: ActivityForm[K]
-): ActivityForm {
-  return { ...current, [field]: next };
-}
-
-function isActivityFormat(value: string): value is ActivityFormat {
-  return value === "ONLINE" || value === "IN_PERSON" || value === "HYBRID";
-}
-
-function isActivityStatus(value: string): value is ActivityStatus {
-  return value === "DRAFT" || value === "PUBLISHED" || value === "CANCELLED" || value === "COMPLETED";
-}
-
-function toLocalInput(value: string) {
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
-
-function toIso(value: string) {
-  return new Date(value).toISOString();
-}
-
-export default function CommunityActivityAdminPage() {
+export default function CommunityAdminDashboardPage() {
+  const { user, loading } = useAuth();
   const { locale } = usePreferences();
-  const id = locale === "id";
-  const [activities, setActivities] = useState<Activity[]>([]);
-  const [edits, setEdits] = useState<Record<string, ActivityForm>>({});
-  const [draft, setDraft] = useState<ActivityForm>(emptyActivity);
-  const [loading, setLoading] = useState(true);
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const isId = locale === "id";
+  const [community, setCommunity] = useState<CommunitySummary | null>(null);
+  const [activities, setActivities] = useState<CommunityActivity[]>([]);
+  const [now, setNow] = useState<number | null>(null);
+  const [dataLoading, setDataLoading] = useState(true);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const copy = id
-    ? {
-        title: "Kelola kegiatan komunitas",
-        subtitle: "Buat dan publikasikan kegiatan pencegahan. Data peserta hanya ditampilkan kepada administrator untuk verifikasi kehadiran.",
-        back: "Kembali ke komunitas",
-        create: "Buat kegiatan",
-        add: "Tambah kegiatan",
-        loading: "Memuat kegiatan...",
-        empty: "Belum ada kegiatan. Buat draf pertama untuk mulai.",
-        save: "Simpan perubahan",
-        titleLabel: "Nama kegiatan",
-        description: "Deskripsi (minimal 20 karakter)",
-        format: "Format",
-        location: "Tempat / tautan kegiatan",
-        startsAt: "Mulai",
-        endsAt: "Selesai",
-        status: "Status",
-        online: "Daring",
-        inPerson: "Tatap muka",
-        hybrid: "Hibrida",
-        draft: "Draf",
-        published: "Dipublikasikan",
-        cancelled: "Dibatalkan",
-        completed: "Selesai",
-        participants: "Peserta terdaftar",
-        noParticipants: "Belum ada peserta terdaftar.",
-        verify: "Verifikasi hadir",
-        noShow: "Tandai tidak hadir",
-        verified: "Kehadiran terverifikasi",
-        absent: "Tidak hadir",
-        reviewedBy: "Ditinjau oleh",
-        private: "Nama dan email peserta hanya dapat dilihat admin; daftar peserta tidak tersedia untuk publik.",
-        requestError: "Tidak dapat memuat atau menyimpan kegiatan.",
-        created: "Kegiatan berhasil dibuat.",
-        saved: "Perubahan tersimpan.",
-        attendanceSaved: "Kehadiran berhasil dicatat.",
-      }
-    : {
-        title: "Manage community activities",
-        subtitle: "Create and publish prevention activities. Participant details are shown only to administrators for attendance verification.",
-        back: "Back to community",
-        create: "Create activity",
-        add: "Add activity",
-        loading: "Loading activities...",
-        empty: "There are no activities yet. Create your first draft to get started.",
-        save: "Save changes",
-        titleLabel: "Activity title",
-        description: "Description (at least 20 characters)",
-        format: "Format",
-        location: "Location / activity link",
-        startsAt: "Starts",
-        endsAt: "Ends",
-        status: "Status",
-        online: "Online",
-        inPerson: "In person",
-        hybrid: "Hybrid",
-        draft: "Draft",
-        published: "Published",
-        cancelled: "Cancelled",
-        completed: "Completed",
-        participants: "Registered participants",
-        noParticipants: "No one has registered yet.",
-        verify: "Verify attendance",
-        noShow: "Mark no-show",
-        verified: "Attendance verified",
-        absent: "No-show",
-        reviewedBy: "Reviewed by",
-        private: "Participant names and email addresses are visible only to administrators; the attendee list is never public.",
-        requestError: "Could not load or save activities.",
-        created: "Activity created.",
-        saved: "Changes saved.",
-        attendanceSaved: "Attendance recorded.",
-      };
 
-  const loadActivities = useCallback(async () => {
-    setLoading(true);
+  const loadDashboardData = useCallback(async () => {
+    if (!user || user.role !== "COMMUNITY_LEADER") {
+      setDataLoading(false);
+      return;
+    }
+
+    setDataLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/admin/community/activities", { cache: "no-store" });
-      if (!response.ok) throw new Error(copy.requestError);
-      const payload = (await response.json()) as { activities: Activity[] };
-      setActivities(payload.activities);
-      setEdits(Object.fromEntries(payload.activities.map((activity) => [
-        activity.id,
-        { ...activity, startsAt: toLocalInput(activity.startsAt), endsAt: toLocalInput(activity.endsAt) },
-      ])));
-    } catch {
-      setError(copy.requestError);
+      const [communityResponse, activityResponse] = await Promise.all([
+        fetch("/api/admin/community", { cache: "no-store" }),
+        fetch("/api/admin/community/activities", { cache: "no-store" }),
+      ]);
+      const failedResponse = [communityResponse, activityResponse].find((response) => !response.ok);
+      if (failedResponse) {
+        const payload = (await failedResponse.json()) as { error?: string };
+        throw new Error(payload.error ?? (isId ? "Data komunitas tidak dapat dimuat." : "Community data could not be loaded."));
+      }
+
+      const [communityPayload, activityPayload] = await Promise.all([
+        communityResponse.json() as Promise<{ community: CommunitySummary }>,
+        activityResponse.json() as Promise<{ activities: CommunityActivity[] }>,
+      ]);
+      setCommunity(communityPayload.community);
+      setActivities(activityPayload.activities);
+      setNow(Date.now());
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : isId
+            ? "Data komunitas tidak dapat dimuat."
+            : "Community data could not be loaded."
+      );
     } finally {
-      setLoading(false);
+      setDataLoading(false);
     }
-  }, [copy.requestError]);
+  }, [isId, user]);
 
   useEffect(() => {
-    void loadActivities();
-  }, [loadActivities]);
+    void loadDashboardData();
+  }, [loadDashboardData]);
 
-  const createActivity = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSavingId("new");
-    setError("");
-    setMessage("");
-    try {
-      const response = await fetch("/api/admin/community/activities", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, startsAt: toIso(draft.startsAt), endsAt: toIso(draft.endsAt) }),
-      });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(payload.error ?? copy.requestError);
-      setDraft(emptyActivity);
-      setMessage(copy.created);
-      await loadActivities();
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : copy.requestError);
-    } finally {
-      setSavingId(null);
+  useEffect(() => {
+    if (!loading && user?.role === "SUPER_ADMIN") {
+      window.location.replace("/admin");
     }
-  };
+  }, [loading, user]);
 
-  const saveActivity = async (activity: Activity) => {
-    const form = edits[activity.id];
-    if (!form) return;
-    setSavingId(activity.id);
-    setError("");
-    setMessage("");
-    try {
-      const response = await fetch(`/api/admin/community/activities/${activity.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, startsAt: toIso(form.startsAt), endsAt: toIso(form.endsAt) }),
-      });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(payload.error ?? copy.requestError);
-      setMessage(copy.saved);
-      await loadActivities();
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : copy.requestError);
-    } finally {
-      setSavingId(null);
-    }
-  };
+  if (loading) {
+    return <PageSkeleton title={isId ? "Memuat dashboard komunitas" : "Loading community dashboard"} cards={3} />;
+  }
 
-  const reviewAttendance = async (participant: ActivityParticipant, status: "VERIFIED" | "NO_SHOW") => {
-    setSavingId(participant.id);
-    setError("");
-    setMessage("");
-    try {
-      const response = await fetch(`/api/admin/community/participants/${participant.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(payload.error ?? copy.requestError);
-      setMessage(copy.attendanceSaved);
-      await loadActivities();
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : copy.requestError);
-    } finally {
-      setSavingId(null);
-    }
-  };
+  if (!user || user.role !== "COMMUNITY_LEADER") {
+    return (
+      <div className="mx-auto max-w-2xl py-12">
+        <div className="rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm">
+          <h1 className="font-display text-2xl font-semibold text-slate-900">
+            {isId ? "Dashboard khusus Ketua Komunitas" : "Community Leader dashboard"}
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            {isId
+              ? "Ajukan komunitas dukungan terlebih dahulu. Dashboard ini tersedia setelah keputusan Super Admin."
+              : "Submit a support community proposal first. This dashboard becomes available after Super Admin approval."}
+          </p>
+          <Link
+            href={user ? "/communities" : "/login"}
+            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-indigo-700 px-4 text-sm font-bold text-white"
+          >
+            {user
+              ? (isId ? "Lihat komunitas dukungan" : "Browse support communities")
+              : (isId ? "Masuk" : "Sign in")}
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
-  const statusLabel = (status: ActivityStatus) =>
-    status === "PUBLISHED" ? copy.published : status === "CANCELLED" ? copy.cancelled : status === "COMPLETED" ? copy.completed : copy.draft;
-  const attendanceLabel = (status: AttendanceStatus) =>
-    status === "VERIFIED" ? copy.verified : status === "NO_SHOW" ? copy.absent : status === "CANCELLED" ? (id ? "Dibatalkan" : "Cancelled") : (id ? "Terdaftar" : "Registered");
-
-  const activityFields = (value: ActivityForm, onChange: ActivityFieldUpdater, includeStatus = true) => (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label className="text-xs font-bold text-slate-700 sm:col-span-2">{copy.titleLabel}
-        <input required minLength={3} maxLength={120} value={value.title} onChange={(event) => onChange("title", event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
-      </label>
-      <label className="text-xs font-bold text-slate-700 sm:col-span-2">{copy.description}
-        <textarea required minLength={20} maxLength={1500} rows={3} value={value.description} onChange={(event) => onChange("description", event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
-      </label>
-      <label className="text-xs font-bold text-slate-700">{copy.format}
-        <select value={value.format} onChange={(event) => {
-          if (isActivityFormat(event.target.value)) onChange("format", event.target.value);
-        }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
-          <option value="ONLINE">{copy.online}</option><option value="IN_PERSON">{copy.inPerson}</option><option value="HYBRID">{copy.hybrid}</option>
-        </select>
-      </label>
-      {includeStatus && <label className="text-xs font-bold text-slate-700">{copy.status}
-        <select value={value.status} onChange={(event) => {
-          if (isActivityStatus(event.target.value)) onChange("status", event.target.value);
-        }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
-          <option value="DRAFT">{copy.draft}</option><option value="PUBLISHED">{copy.published}</option><option value="CANCELLED">{copy.cancelled}</option><option value="COMPLETED">{copy.completed}</option>
-        </select>
-      </label>}
-      <label className="text-xs font-bold text-slate-700 sm:col-span-2">{copy.location}
-        <input maxLength={200} value={value.location} onChange={(event) => onChange("location", event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
-      </label>
-      <label className="text-xs font-bold text-slate-700">{copy.startsAt}
-        <input required type="datetime-local" value={value.startsAt} onChange={(event) => onChange("startsAt", event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
-      </label>
-      <label className="text-xs font-bold text-slate-700">{copy.endsAt}
-        <input required type="datetime-local" value={value.endsAt} onChange={(event) => onChange("endsAt", event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
-      </label>
-    </div>
-  );
+  const publishedActivities = activities.filter((activity) => activity.status === "PUBLISHED").length;
+  const upcomingActivities = activities
+    .filter((activity) => activity.status === "PUBLISHED" && now !== null && new Date(activity.endsAt).getTime() >= now)
+    .sort((left, right) => new Date(left.startsAt).getTime() - new Date(right.startsAt).getTime())
+    .slice(0, 4);
 
   return (
-    <PageTransition className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
-      <header className="g-page-head g-page-head--sage">
-        <Link href="/community" className="inline-flex items-center gap-2 text-sm font-bold text-teal-900 hover:underline"><ArrowLeft className="h-4 w-4" />{copy.back}</Link>
-        <div className="mt-4 flex items-center gap-2 text-emerald-900"><CalendarDays className="h-5 w-5" /><span className="g-eyebrow text-xs">{id ? "ADMINISTRASI" : "ADMINISTRATION"}</span></div>
-        <h1 className="mt-2 font-display text-3xl font-semibold text-slate-900 sm:text-4xl">{copy.title}</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-700">{copy.subtitle}</p>
+    <PageTransition className="mx-auto max-w-[1500px] space-y-6">
+      <header className="overflow-hidden rounded-2xl border border-indigo-100 bg-gradient-to-br from-white via-[#f2f5ff] to-[#e5ebff] p-5 shadow-sm sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-5">
+          <div>
+            <p className="g-eyebrow text-[9px] text-indigo-700">
+              {isId ? "DASHBOARD KETUA KOMUNITAS" : "COMMUNITY LEADER DASHBOARD"}
+            </p>
+            <h1 className="mt-2 font-display text-3xl font-semibold text-slate-950 sm:text-4xl">
+              {community?.name ?? (isId ? "Komunitasmu" : "Your community")}
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+              {community
+                ? `${community.area} · ${isId ? "Kelola kegiatan dan keanggotaan komunitas ini." : "Manage this community's activities and membership."}`
+                : isId
+                  ? "Memuat data komunitas..."
+                  : "Loading community details..."}
+            </p>
+          </div>
+          <Link
+            href="/community"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-700 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-800"
+          >
+            {isId ? "Halaman komunitas publik" : "Public community page"}
+            <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        <div className="mt-6 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-white bg-white/80 p-4 shadow-sm">
+            <p className="text-[11px] font-semibold text-slate-500">{isId ? "Anggota" : "Members"}</p>
+            <p className="mt-1 font-display text-3xl font-semibold text-indigo-800">
+              {dataLoading ? "—" : community?.memberCount ?? 0}
+            </p>
+          </div>
+          <div className="rounded-xl border border-white bg-white/80 p-4 shadow-sm">
+            <p className="text-[11px] font-semibold text-slate-500">{isId ? "Kegiatan dipublikasikan" : "Published activities"}</p>
+            <p className="mt-1 font-display text-3xl font-semibold text-emerald-800">
+              {dataLoading ? "—" : publishedActivities}
+            </p>
+          </div>
+          <div className="rounded-xl border border-white bg-white/80 p-4 shadow-sm">
+            <p className="text-[11px] font-semibold text-slate-500">{isId ? "Total kegiatan" : "Total activities"}</p>
+            <p className="mt-1 font-display text-3xl font-semibold text-slate-800">
+              {dataLoading ? "—" : community?.activityCount ?? activities.length}
+            </p>
+          </div>
+        </div>
       </header>
 
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">{error}</p>}
-      {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{message}</p>}
-
-      <section className="g-card space-y-4 p-5 sm:p-6">
-        <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-slate-900"><Plus className="h-5 w-5 text-teal-800" />{copy.create}</h2>
-        <form onSubmit={createActivity} className="space-y-4">
-          {activityFields(draft, (field, next) => setDraft((current) => updateActivityField(current, field, next)), false)}
-          <button type="submit" disabled={savingId === "new"} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-800 px-5 py-2.5 text-sm font-bold text-white hover:bg-teal-900 disabled:opacity-60"><Plus className="h-4 w-4" />{copy.add}</button>
-        </form>
-      </section>
-
-      {loading ? <p className="g-card p-5 text-sm text-slate-700">{copy.loading}</p> : activities.length === 0 ? (
-        <p className="g-card p-5 text-sm text-slate-700">{copy.empty}</p>
-      ) : (
-        <div className="space-y-5">
-          {activities.map((activity) => {
-            const form = edits[activity.id] ?? activity;
-            const canReviewAttendance = new Date(activity.endsAt) <= new Date() && activity.status !== "CANCELLED" && activity.status !== "DRAFT";
-            return (
-              <article key={activity.id} className="g-card space-y-5 p-5 sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-center gap-2 text-slate-700"><Users className="h-4 w-4" /><span className="text-sm font-semibold">{activity.participants.length} {copy.participants.toLowerCase()}</span></div>
-                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${activity.status === "PUBLISHED" ? "bg-emerald-100 text-emerald-900" : activity.status === "CANCELLED" ? "bg-red-100 text-red-900" : "bg-slate-100 text-slate-700"}`}>{statusLabel(activity.status)}</span>
-                </div>
-                <p className="text-xs leading-5 text-slate-500">{copy.private}</p>
-                {activityFields(form, (field, next) => setEdits((current) => ({
-                  ...current,
-                  [activity.id]: updateActivityField(current[activity.id] ?? form, field, next),
-                })))}
-                <button type="button" disabled={savingId === activity.id} onClick={() => void saveActivity(activity)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-60"><Save className="h-4 w-4" />{copy.save}</button>
-                <div className="border-t border-slate-100 pt-4">
-                  <h3 className="font-semibold text-slate-900">{copy.participants}</h3>
-                  {activity.participants.length === 0 ? <p className="mt-2 text-sm text-slate-600">{copy.noParticipants}</p> : (
-                    <ul className="mt-3 space-y-3">
-                      {activity.participants.map((participant) => (
-                        <li key={participant.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
-                          <div>
-                            <p className="font-semibold text-slate-900">{participant.user.name}</p>
-                            <p className="text-sm text-slate-600">{participant.user.email}</p>
-                            <p className="mt-1 text-xs font-bold text-slate-700">{attendanceLabel(participant.status)}{participant.reviewedBy ? ` · ${copy.reviewedBy}: ${participant.reviewedBy.name}` : ""}</p>
-                          </div>
-                          {participant.status === "REGISTERED" && canReviewAttendance && (
-                            <div className="flex flex-wrap gap-2">
-                              <button type="button" disabled={savingId === participant.id} onClick={() => void reviewAttendance(participant, "VERIFIED")} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-emerald-800 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-900 disabled:opacity-60"><BadgeCheck className="h-4 w-4" />{copy.verify}</button>
-                              <button type="button" disabled={savingId === participant.id} onClick={() => void reviewAttendance(participant, "NO_SHOW")} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-60"><XCircle className="h-4 w-4" />{copy.noShow}</button>
-                            </div>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+      {community?.status === "SUSPENDED" && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-950"
+        >
+          <p className="flex items-center gap-2 font-bold">
+            <Ban className="h-4 w-4 text-red-700" />
+            {isId
+              ? "Komunitasmu sedang ditangguhkan oleh Super Admin"
+              : "Your community is currently suspended by a Super Admin"}
+          </p>
+          {community.suspensionReason && (
+            <p className="mt-1.5 text-xs leading-relaxed">
+              {community.suspensionReason}
+            </p>
+          )}
+          <p className="mt-1.5 text-xs text-red-900/80">
+            {isId
+              ? "Komunitas tidak tampil di direktori publik dan pembuatan kegiatan baru dibatasi hingga diaktifkan kembali."
+              : "The community is hidden from the public directory and new activity creation is paused until reactivated."}
+          </p>
         </div>
       )}
+
+      {community?.warningNote && (
+        <div
+          role="status"
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
+        >
+          <p className="flex items-center gap-2 font-bold">
+            <AlertTriangle className="h-4 w-4 text-amber-700" />
+            {isId
+              ? `Peringatan resmi dari Super Admin${community.warningCount ? ` (${community.warningCount}x)` : ""}`
+              : `Formal warning from Super Admin${community.warningCount ? ` (${community.warningCount}x)` : ""}`}
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed">{community.warningNote}</p>
+          {community.warnedAt && (
+            <p className="mt-1 text-[11px] text-amber-900/75">
+              {new Date(community.warnedAt).toLocaleString(isId ? "id-ID" : "en-US")}
+            </p>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <span>{error}</span>
+          <button type="button" onClick={() => void loadDashboardData()} className="font-bold underline">
+            {isId ? "Coba lagi" : "Try again"}
+          </button>
+        </div>
+      )}
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="space-y-3">
+          <div>
+            <p className="g-eyebrow text-[9px] text-indigo-700">{isId ? "RUANG KERJA" : "WORKSPACE"}</p>
+            <h2 className="mt-1 font-display text-xl font-semibold text-slate-900">
+              {isId ? "Kelola komunitasmu" : "Manage your community"}
+            </h2>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Link
+              href="/admin/community/activities"
+              className="group flex min-h-32 items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+                <CalendarDays className="h-5 w-5" />
+              </span>
+              <span>
+                <span className="block font-semibold text-slate-900">{isId ? "Kegiatan komunitas" : "Community activities"}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">
+                  {isId ? "Buat kegiatan pencegahan dan kelola pendaftaran anggota." : "Create prevention activities and manage member registrations."}
+                </span>
+              </span>
+            </Link>
+            <Link
+              href="/admin/community/members"
+              className="group flex min-h-32 items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <Users className="h-5 w-5" />
+              </span>
+              <span>
+                <span className="block font-semibold text-slate-900">{isId ? "Anggota komunitas" : "Community members"}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">
+                  {isId ? "Lihat anggota dan kelola keanggotaan komunitasmu." : "View members and manage your community's membership."}
+                </span>
+              </span>
+            </Link>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="g-eyebrow text-[9px] text-slate-500">{isId ? "AGENDA" : "SCHEDULE"}</p>
+              <h2 className="mt-1 font-display text-xl font-semibold text-slate-900">
+                {isId ? "Kegiatan mendatang" : "Upcoming activities"}
+              </h2>
+            </div>
+            <Link href="/admin/community/activities" className="text-xs font-bold text-indigo-700 hover:underline">
+              {isId ? "Lihat semua" : "View all"}
+            </Link>
+          </div>
+          {dataLoading ? (
+            <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{isId ? "Memuat agenda..." : "Loading schedule..."}</p>
+          ) : upcomingActivities.length === 0 ? (
+            <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{isId ? "Belum ada kegiatan mendatang." : "No upcoming activities."}</p>
+          ) : (
+            <ul className="mt-4 divide-y divide-slate-100">
+              {upcomingActivities.map((activity) => (
+                <li key={activity.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-lg bg-indigo-50 text-center text-[9px] font-bold uppercase leading-tight text-indigo-800">
+                      <CalendarDays className="mb-0.5 h-3.5 w-3.5" />
+                      {new Date(activity.startsAt).getDate()}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{activity.title}</p>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {new Date(activity.startsAt).toLocaleDateString(isId ? "id-ID" : "en-US", { weekday: "short", day: "numeric", month: "short" })}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500">
+                    <Clock3 className="h-3.5 w-3.5" />
+                    {new Date(activity.startsAt).toLocaleTimeString(isId ? "id-ID" : "en-US", { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <aside className="rounded-xl border border-indigo-100 bg-indigo-50/80 p-4 text-xs leading-5 text-indigo-900/80">
+        {isId
+          ? "Hak Ketua Komunitas hanya berlaku untuk komunitas ini. Kamu tetap dapat kembali ke halaman GUARDIAN biasa kapan saja."
+          : "Community Leader access is limited to this community. You can return to regular GUARDIAN pages at any time."}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link href="/communities" className="rounded-lg border border-indigo-200 bg-white px-3 py-2 font-bold text-indigo-800 hover:bg-indigo-100">
+            {isId ? "Jelajahi komunitas" : "Browse communities"}
+          </Link>
+          <Link href="/" className="rounded-lg border border-indigo-200 bg-white px-3 py-2 font-bold text-indigo-800 hover:bg-indigo-100">
+            {isId ? "Beranda GUARDIAN" : "GUARDIAN home"}
+          </Link>
+        </div>
+      </aside>
     </PageTransition>
   );
 }

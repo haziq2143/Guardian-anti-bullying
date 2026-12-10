@@ -20,6 +20,8 @@ export async function GET(req: Request) {
       reducedMotion: user.reducedMotion,
       soundAlertsEnabled: user.soundAlertsEnabled,
       browserNotificationsEnabled: user.browserNotificationsEnabled,
+      hasSafePin: user.hasSafePin,
+      nearbyAlertsEnabled: user.nearbyAlertsEnabled,
     },
   });
 }

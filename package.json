@@ -13,6 +13,9 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "e2e:db": "tsx scripts/prepare-e2e-db.ts",
+    "test:e2e": "npm run e2e:db && playwright test",
+    "test:e2e:full": "npm run build && npm run test:e2e",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
@@ -31,6 +34,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/leaflet": "^1.9.16",
     "@types/node": "^22.13.0",

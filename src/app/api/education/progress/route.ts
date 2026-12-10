@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   const user = await getSessionUserFromRequest(req);
   if (!user) {
     return NextResponse.json(
-      { error: "Sign in to save learning scenario progress." },
+      { error: "Sign in to save article and video progress." },
       { status: 401 }
     );
   }

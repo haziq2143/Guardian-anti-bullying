@@ -13,6 +13,7 @@ interface ScopedSosMapProps {
   responderLat?: number | null;
   responderLng?: number | null;
   alertType?: string;
+  trail?: { lat: number; lng: number; ts?: string }[];
 }
 
 export function ScopedSosMap({
@@ -23,6 +24,7 @@ export function ScopedSosMap({
   responderLat,
   responderLng,
   alertType,
+  trail,
 }: ScopedSosMapProps) {
   const { locale } = usePreferences();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -48,6 +50,16 @@ export function ScopedSosMap({
     }).addTo(map);
 
     const sosColor = alertType === "SOS_NOW" ? "#dc2626" : "#d97706";
+
+    if (Array.isArray(trail) && trail.length >= 2) {
+      const latLngs = trail.map((pt) => [pt.lat, pt.lng] as [number, number]);
+      L.polyline(latLngs, {
+        color: sosColor,
+        weight: 3,
+        opacity: 0.75,
+        dashArray: "6 6",
+      }).addTo(map);
+    }
 
     if (accuracyMeters && accuracyMeters > 0) {
       L.circle([latitude, longitude], {
@@ -98,7 +110,7 @@ export function ScopedSosMap({
       map.remove();
       mapRef.current = null;
     };
-  }, [latitude, longitude, accuracyMeters, label, responderLat, responderLng, alertType, locale]);
+  }, [latitude, longitude, accuracyMeters, label, responderLat, responderLng, alertType, trail, locale]);
 
   return (
     <div

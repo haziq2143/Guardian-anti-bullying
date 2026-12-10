@@ -15,6 +15,8 @@ export async function GET(req: Request) {
       location: true,
       startsAt: true,
       endsAt: true,
+      communityId: true,
+      community: { select: { name: true, area: true } },
     },
     orderBy: { startsAt: "asc" },
     take: 50,

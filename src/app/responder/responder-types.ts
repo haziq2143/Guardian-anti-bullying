@@ -33,6 +33,11 @@ export interface ResponderAlert {
     approxDistanceText: string | null;
     myDispatchStatus: string | null;
     acceptedByResponderName: string | null;
+    communityHelpersCount?: number;
+    duressActive?: boolean;
+    lastLocationAt?: string | null;
+    signalStale?: boolean;
+    locationTrail?: { lat: number; lng: number; accuracy: number | null; ts: string }[];
     expiresAt: string;
   };
 }

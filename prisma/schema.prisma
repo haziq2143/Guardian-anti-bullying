@@ -13,7 +13,7 @@ model User {
   passwordHash                String
   name                        String
   // Base identity is always a GUARDIAN member. Administrative roles are separate.
-  // MEMBER | CASE_HANDLER | INSTITUTION_ADMIN | SUPER_ADMIN
+  // MEMBER | CASE_HANDLER | COMMUNITY_LEADER | SUPER_ADMIN
   // Responder capability is NOT stored here; see ResponderProfile.
   role                        String   @default("MEMBER")
   // Optional case-routing / organization scope for staff administration only.
@@ -23,6 +23,12 @@ model User {
   reducedMotion               Boolean  @default(false)
   soundAlertsEnabled          Boolean  @default(true)
   browserNotificationsEnabled Boolean  @default(false)
+  safePinHash                 String?
+  duressPinHash               String?
+  nearbyAlertsEnabled         Boolean  @default(false)
+  nearbyBaseLat               Float?
+  nearbyBaseLng               Float?
+  nearbyRadiusKm              Float    @default(5.0)
   createdAt                   DateTime @default(now())
   updatedAt                   DateTime @updatedAt
 
@@ -42,11 +48,130 @@ model User {
   communityActivitiesCreated    PreventionActivity[]             @relation("PreventionActivityCreator")
   communityParticipations       PreventionActivityParticipant[]
   communityParticipationReviews PreventionActivityParticipant[]  @relation("PreventionActivityReviewer")
+  communityProposals            CommunityProposal[]               @relation("CommunityProposalProposer")
+  communityProposalEndorsements CommunityProposalEndorsement[]    @relation("CommunityProposalEndorsementUser")
+  communityProposalReviews      CommunityProposal[]               @relation("CommunityProposalReviewer")
+  ledCommunity                  Community?                        @relation("CommunityLeader")
+  communityMemberships          CommunityMembership[]
   caseNotes                     CaseNote[]
   educationProgress             EducationProgress[]
+  educationContributorApplication EducationContributorApplication?
+  educationContributorReviews     EducationContributorApplication[]  @relation("EducationContributorReviewer")
+  educationResourcesSubmitted   LearningResource[]                @relation("LearningResourceSubmitter")
+  educationResourcesReviewed    LearningResource[]                @relation("LearningResourceReviewer")
   recoveryEntries               RecoveryEntry[]
   auditLogs                     AuditLog[]                       @relation("AuditActor")
   abuseReportsSubmitted         SosAbuseReport[]                 @relation("AbuseReporter")
+  trustedContacts               TrustedContact[]                 @relation("TrustedOwner")
+  trustedByUsers                TrustedContact[]                 @relation("TrustedTarget")
+  safetyCheckIns                SafetyCheckIn[]
+  nearbyAlertAcks               SosCommunityAck[]
+  caseHandlerApplication        CaseHandlerApplication?          @relation("CaseHandlerApplicant")
+  caseHandlerReviews            CaseHandlerApplication[]         @relation("CaseHandlerReviewer")
+}
+
+model TrustedContact {
+  id            String   @id @default(cuid())
+  ownerId       String
+  owner         User     @relation("TrustedOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  contactUserId String
+  contactUser   User     @relation("TrustedTarget", fields: [contactUserId], references: [id], onDelete: Cascade)
+  relationship  String   @default("FAMILY") // FAMILY | LOCAL_FRIEND | PARTNER | OTHER
+  createdAt     DateTime @default(now())
+
+  @@unique([ownerId, contactUserId])
+  @@index([contactUserId])
+}
+
+model SafetyCheckIn {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         String    @default("ACTIVE") // ACTIVE | COMPLETED | TRIGGERED | CANCELLED
+  dueAt          DateTime
+  note           String    @default("")
+  latitude       Float?
+  longitude      Float?
+  locationLabel  String    @default("")
+  triggeredSosId String?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([userId, status])
+  @@index([status, dueAt])
+}
+
+model Community {
+  id               String                @id @default(cuid())
+  name             String
+  slug             String                @unique
+  area             String
+  proposal         String
+  scope            String                @unique @default(cuid())
+  status           String                @default("ACTIVE") // ACTIVE | SUSPENDED
+  warningCount     Int                   @default(0)
+  warningNote      String                @default("")
+  warnedAt         DateTime?
+  suspensionReason String                @default("")
+  suspendedAt      DateTime?
+  leaderId         String?               @unique
+  leader           User?                 @relation("CommunityLeader", fields: [leaderId], references: [id], onDelete: SetNull)
+  proposalRecord   CommunityProposal?
+  memberships      CommunityMembership[]
+  activities       PreventionActivity[]
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@index([status, area])
+}
+
+model CommunityMembership {
+  id          String    @id @default(cuid())
+  communityId String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  memberRole  String    @default("MEMBER") // MEMBER | LEADER
+  joinedAt    DateTime  @default(now())
+
+  @@unique([communityId, userId])
+  @@index([userId, joinedAt])
+}
+
+model CommunityProposal {
+  id                 String                       @id @default(cuid())
+  proposerId         String
+  proposer           User                         @relation("CommunityProposalProposer", fields: [proposerId], references: [id], onDelete: Cascade)
+  name               String
+  area               String
+  proposal           String
+  communityDecision  String                       @default("PENDING") // PENDING | APPROVED | REJECTED
+  leaderDecision     String                       @default("PENDING") // PENDING | APPOINTED | DECLINED
+  reviewedById       String?
+  reviewedBy         User?                        @relation("CommunityProposalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewNote         String                       @default("")
+  reviewedAt         DateTime?
+  communityId        String?                      @unique
+  community          Community?                   @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  endorsements       CommunityProposalEndorsement[]
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+
+  @@index([communityDecision, createdAt])
+  @@index([proposerId, communityDecision])
+}
+
+model CommunityProposalEndorsement {
+  id         String           @id @default(cuid())
+  proposalId String
+  proposal   CommunityProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User             @relation("CommunityProposalEndorsementUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime         @default(now())
+
+  @@unique([proposalId, userId])
+  @@index([userId, createdAt])
 }
 
 model Session {
@@ -101,14 +226,33 @@ model SosSession {
   acceptedByResponderId  String?
   acceptedByResponder    User?     @relation("SosAcceptor", fields: [acceptedByResponderId], references: [id], onDelete: SetNull)
   dispatchedCount        Int       @default(0)
+  duressTriggered        Boolean   @default(false)
+  duressTriggeredAt      DateTime?
+  lastLocationAt         DateTime?
+  locationTrailJson      String    @default("[]")
+  silentMode             Boolean   @default(false)
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
-  dispatches   SosDispatch[]
-  abuseReports SosAbuseReport[]
+  dispatches    SosDispatch[]
+  abuseReports  SosAbuseReport[]
+  communityAcks SosCommunityAck[]
 
   @@index([userId, status])
   @@index([status, expiresAt])
+}
+
+model SosCommunityAck {
+  id           String     @id @default(cuid())
+  sosSessionId String
+  sosSession   SosSession @relation(fields: [sosSessionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actionType   String     @default("MONITORING") // MONITORING | CALLED_EMERGENCY | OFFERED_SAFE_SPACE
+  createdAt    DateTime   @default(now())
+
+  @@unique([sosSessionId, userId])
+  @@index([sosSessionId])
 }
 
 model SosDispatch {
@@ -159,6 +303,16 @@ model IncidentReport {
   evidenceStoredName   String?
   evidenceMimeType     String?
   evidenceSizeBytes    Int?
+  evidenceSha256       String?
+  evidenceReceivedAt   DateTime?
+  evidenceProcessedAt  DateTime?
+  evidenceMetadataStripped Boolean @default(false)
+  evidenceIntegrityStatus String @default("NOT_APPLICABLE")
+  priority             String   @default("STANDARD")
+  anonymousAccessHash  String?  @unique
+  closedAt             DateTime?
+  reopenedAt           DateTime?
+  appealStatus         String?
   caseStatus           String   @default("SUBMITTED") // SUBMITTED | TRIAGED | IN_REVIEW | FOLLOW_UP_RECORDED | CLOSED | REFERRED
   assignedHandlerId    String?
   assignedHandler      User?    @relation("ReportHandler", fields: [assignedHandlerId], references: [id], onDelete: SetNull)
@@ -195,6 +349,8 @@ model SafeZoneLocation {
   name           String
   category       String
   address        String
+  latitude       Float?
+  longitude      Float?
   phone          String    @default("")
   operatingHours String    @default("")
   sourceName     String
@@ -228,6 +384,36 @@ model PreventionVolunteerApplication {
   @@index([status, appliedAt])
 }
 
+model CaseHandlerApplication {
+  id                 String    @id @default(cuid())
+  userId             String    @unique
+  user               User      @relation("CaseHandlerApplicant", fields: [userId], references: [id], onDelete: Cascade)
+  organization       String    @default("")
+  linkedinUrl        String    @default("")
+  portfolioUrl       String    @default("")
+  licenseNumber      String    @default("")
+  referenceName      String    @default("")
+  referenceContact   String    @default("")
+  cvOriginalName     String?
+  cvStoredName       String?
+  cvMimeType         String?
+  cvSizeBytes        Int?
+  cvSha256           String?
+  background         String
+  motivation         String
+  requestedScope     String    @default("GENERAL_COMMUNITY")
+  confidentialityAck Boolean   @default(true)
+  status             String    @default("PENDING") // PENDING | APPROVED | REJECTED | REVOKED
+  reviewedById       String?
+  reviewedBy         User?     @relation("CaseHandlerReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewNote         String    @default("")
+  appliedAt          DateTime  @default(now())
+  reviewedAt         DateTime?
+  updatedAt          DateTime  @updatedAt
+
+  @@index([status, appliedAt])
+}
+
 model PreventionActivity {
   id               String                          @id @default(cuid())
   title            String
@@ -238,6 +424,8 @@ model PreventionActivity {
   endsAt           DateTime
   status           String                          @default("DRAFT") // DRAFT | PUBLISHED | CANCELLED | COMPLETED
   institutionScope String                          @default("GENERAL_COMMUNITY")
+  communityId      String?
+  community        Community?                      @relation(fields: [communityId], references: [id], onDelete: SetNull)
   createdById      String?
   createdBy        User?                           @relation("PreventionActivityCreator", fields: [createdById], references: [id], onDelete: SetNull)
   participants     PreventionActivityParticipant[]
@@ -245,6 +433,7 @@ model PreventionActivity {
   updatedAt        DateTime                        @updatedAt
 
   @@index([status, startsAt])
+  @@index([communityId, startsAt])
 }
 
 model PreventionActivityParticipant {
@@ -288,6 +477,47 @@ model EducationProgress {
   completedAt    DateTime @default(now())
 
   @@unique([userId, pathSlug, scenarioId])
+}
+
+model EducationContributorApplication {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expertise     String
+  qualifications String
+  status        String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  reviewNote    String   @default("")
+  reviewedById  String?
+  reviewedBy    User?    @relation("EducationContributorReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  appliedAt     DateTime @default(now())
+  reviewedAt    DateTime?
+  updatedAt     DateTime @updatedAt
+
+  @@index([status, appliedAt])
+}
+
+model LearningResource {
+  id            String   @id @default(cuid())
+  title         String
+  summary       String
+  content       String   @default("")
+  category      String // experiencing | witnesses | parents | educators | community
+  language      String   @default("id") // id | en
+  type          String // ARTICLE | VIDEO
+  youtubeVideoId String?
+  status        String   @default("PENDING") // PENDING | PUBLISHED | REJECTED
+  reviewNote    String   @default("")
+  submittedById String
+  submittedBy   User     @relation("LearningResourceSubmitter", fields: [submittedById], references: [id], onDelete: Cascade)
+  verifiedById  String?
+  verifiedBy    User?    @relation("LearningResourceReviewer", fields: [verifiedById], references: [id], onDelete: SetNull)
+  submittedAt   DateTime @default(now())
+  verifiedAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status, category, language])
+  @@index([submittedById, status])
 }
 
 model RecoveryEntry {

@@ -35,6 +35,21 @@ async function maybePruneExpiredRecords(): Promise<void> {
 }
 
 /**
+ * Read-only check for whether an existing rate-limit bucket is already
+ * exhausted without incrementing the counter.
+ */
+export async function isRateLimited(
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): Promise<boolean> {
+  const existing = await prisma.rateLimitBucket.findUnique({ where: { key } });
+  if (!existing) return false;
+  if (Date.now() - existing.windowStart.getTime() >= windowMs) return false;
+  return existing.count >= maxRequests;
+}
+
+/**
  * Persistent fixed-window rate limiter backed by SQLite/Prisma so limits hold
  * across route handlers and server restarts.
  */

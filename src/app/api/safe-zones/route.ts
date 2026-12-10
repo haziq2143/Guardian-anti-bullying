@@ -19,6 +19,8 @@ const safeZoneSchema = z.object({
   address: z.string().trim().min(5).max(240),
   phone: z.string().trim().max(80).default(""),
   operatingHours: z.string().trim().max(160).default(""),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
   sourceName: z.string().trim().min(2).max(120),
   sourceUrl: z
     .string()
@@ -41,12 +43,22 @@ export async function GET() {
       sourceName: true,
       sourceUrl: true,
       lastVerifiedAt: true,
+      latitude: true,
+      longitude: true,
     },
     orderBy: [{ category: "asc" }, { name: "asc" }],
     take: 300,
   });
+  const now = Date.now();
+  const publicLocations = locations
+    .filter((location) => {
+      if (!location.lastVerifiedAt) return false;
+      const ageDays = (now - location.lastVerifiedAt.getTime()) / 86_400_000;
+      return ageDays <= 365;
+    })
+    .map((location) => ({ ...location, status: "VERIFIED" as const }));
   return NextResponse.json(
-    { locations },
+    { locations: publicLocations },
     { headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" } }
   );
 }

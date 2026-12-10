@@ -68,6 +68,23 @@ export function ResponderAlertCard({
           : "border-l-4 border-slate-200 border-l-amber-500"
       }`}
     >
+      {item.sos.duressActive && (
+        <div
+          role="alert"
+          className="mb-4 rounded-2xl border-2 border-red-600 bg-red-600 p-3.5 text-xs text-white shadow-sm"
+        >
+          <p className="flex items-center gap-1.5 font-extrabold uppercase tracking-wide">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            DURESS PIN ACTIVE — COERCION ALERT / DARURAT PAKSAAN
+          </p>
+          <p className="mt-1 leading-relaxed text-red-50">
+            The requester entered their Duress PIN (screen on their phone appears cancelled). Do{" "}
+            <strong>NOT</strong> call or message their phone directly. Coordinate discreetly and
+            contact 112 / 110 if physical danger is suspected.
+          </p>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -89,6 +106,17 @@ export function ResponderAlertCard({
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
               {t.responder.dispatchPrefix} {item.dispatchStatus}
             </span>
+            {item.sos.signalStale && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                Signal Stale (Last Known GPS)
+              </span>
+            )}
+            {typeof item.sos.locationTrail?.length === "number" &&
+              item.sos.locationTrail.length > 1 && (
+                <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-900">
+                  {item.sos.locationTrail.length} GPS breadcrumbs
+                </span>
+              )}
           </div>
 
           <p className="text-sm font-bold text-slate-900">
@@ -232,6 +260,7 @@ export function ResponderAlertCard({
             responderLat={responderLat}
             responderLng={responderLng}
             alertType={item.sos.alertType}
+            trail={item.sos.locationTrail}
           />
         </div>
       )}

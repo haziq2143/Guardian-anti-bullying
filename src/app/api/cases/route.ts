@@ -1,8 +1,34 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { canManageCases, getSessionUserFromRequest } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { staffScopeWhere } from "@/lib/scope";
+import { CASE_STATUSES } from "@/lib/constants";
+import {
+  encodeCursor,
+  parsePagingRequest,
+  type PageCursor,
+} from "@/lib/pagination";
+
+function caseCursorWhere(cursor: PageCursor): Prisma.IncidentReportWhereInput {
+  const createdAt = new Date(cursor.createdAt);
+  if (cursor.urgent === true) {
+    return {
+      OR: [
+        { needsImmediateHelp: true, createdAt: { lt: createdAt } },
+        { needsImmediateHelp: true, createdAt, id: { lt: cursor.id } },
+        { needsImmediateHelp: false },
+      ],
+    };
+  }
+  return {
+    OR: [
+      { needsImmediateHelp: false, createdAt: { lt: createdAt } },
+      { needsImmediateHelp: false, createdAt, id: { lt: cursor.id } },
+    ],
+  };
+}
 
 export async function GET(req: Request) {
   const user = await getSessionUserFromRequest(req);
@@ -24,12 +50,42 @@ export async function GET(req: Request) {
     );
   }
 
-  const whereScope = staffScopeWhere(user.role, user.institutionScope);
+  const url = new URL(req.url);
+  const pagingResult = parsePagingRequest(url);
+  if (!pagingResult.ok) {
+    return NextResponse.json({ error: pagingResult.error }, { status: 400 });
+  }
+  const { paging } = pagingResult;
 
-  const [reports, handlers] = await Promise.all([
+  const rawStatus = url.searchParams.get("status");
+  const status = rawStatus && rawStatus !== "ALL" ? rawStatus : null;
+  if (status && !(CASE_STATUSES as readonly string[]).includes(status)) {
+    return NextResponse.json({ error: "Unknown case status filter." }, { status: 400 });
+  }
+
+  if (paging.cursor && typeof paging.cursor.urgent !== "boolean") {
+    return NextResponse.json({ error: "Invalid pagination cursor." }, { status: 400 });
+  }
+
+  const whereScope = staffScopeWhere(user.role, user.institutionScope);
+  const filters: Prisma.IncidentReportWhereInput[] = [whereScope];
+  if (status) {
+    filters.push({ caseStatus: status });
+  }
+  if (paging.cursor) {
+    filters.push(caseCursorWhere(paging.cursor));
+  }
+  const listWhere: Prisma.IncidentReportWhereInput = { AND: filters };
+
+  const [reports, handlers, statusRows, urgentCount] = await Promise.all([
     prisma.incidentReport.findMany({
-      where: whereScope,
-      orderBy: [{ needsImmediateHelp: "desc" }, { createdAt: "desc" }],
+      where: listWhere,
+      orderBy: [
+        { needsImmediateHelp: "desc" },
+        { createdAt: "desc" },
+        { id: "desc" },
+      ],
+      ...(paging.paginated ? { take: paging.limit + 1 } : {}),
       include: {
         reporter: { select: { id: true, name: true, email: true } },
         assignedHandler: { select: { id: true, name: true, role: true } },
@@ -46,16 +102,55 @@ export async function GET(req: Request) {
     }),
     prisma.user.findMany({
       where: {
-        role: { in: ["CASE_HANDLER", "INSTITUTION_ADMIN", "SUPER_ADMIN"] },
+        role: { in: ["CASE_HANDLER", "SUPER_ADMIN"] },
         ...(user.role === "SUPER_ADMIN"
           ? {}
           : { institutionScope: user.institutionScope }),
       },
       select: { id: true, name: true, role: true },
     }),
+    prisma.incidentReport.groupBy({
+      by: ["caseStatus"],
+      where: whereScope,
+      _count: { _all: true },
+    }),
+    prisma.incidentReport.count({
+      where: { AND: [whereScope, { needsImmediateHelp: true }] },
+    }),
   ]);
 
-  const cases = reports.map((r) => ({
+  const byStatus: Record<string, number> = {};
+  for (const caseStatus of CASE_STATUSES) {
+    byStatus[caseStatus] = 0;
+  }
+  let scopeTotal = 0;
+  for (const row of statusRows) {
+    const count = row._count._all;
+    byStatus[row.caseStatus] = count;
+    scopeTotal += count;
+  }
+
+  const counts = {
+    total: scopeTotal,
+    urgent: urgentCount,
+    pending: byStatus.SUBMITTED ?? 0,
+    byStatus,
+  };
+  const total = status ? byStatus[status] ?? 0 : scopeTotal;
+
+  const hasMore = paging.paginated && reports.length > paging.limit;
+  const pageReports = hasMore ? reports.slice(0, paging.limit) : reports;
+  const last = pageReports[pageReports.length - 1];
+  const nextCursor =
+    hasMore && last
+      ? encodeCursor({
+          createdAt: last.createdAt.toISOString(),
+          id: last.id,
+          urgent: last.needsImmediateHelp,
+        })
+      : null;
+
+  const cases = pageReports.map((r) => ({
     id: r.id,
     trackingCode: r.trackingCode,
     confidentialityMode: r.confidentialityMode,
@@ -68,6 +163,7 @@ export async function GET(req: Request) {
     areaCluster: r.areaCluster,
     isOngoing: r.isOngoing,
     needsImmediateHelp: r.needsImmediateHelp,
+    priority: r.priority,
     evidenceNote: r.evidenceNote,
     hasEvidenceFile: Boolean(r.evidenceStoredName),
     evidenceFilename: r.evidenceFilename,
@@ -94,5 +190,5 @@ export async function GET(req: Request) {
     updatedAt: r.updatedAt,
   }));
 
-  return NextResponse.json({ cases, handlers });
+  return NextResponse.json({ cases, handlers, total, nextCursor, counts });
 }

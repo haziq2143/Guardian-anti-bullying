@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { canStaffAccessScope } from "@/lib/scope";
 import { readEvidence } from "@/lib/evidence-storage";
+import crypto from "crypto";
 
 export async function GET(
   req: Request,
@@ -48,6 +49,31 @@ export async function GET(
       return NextResponse.json(
         { error: "Evidence file is unavailable in storage." },
         { status: 404 }
+      );
+    }
+    const actualHash = crypto.createHash("sha256").update(fileBuffer).digest("hex");
+    const integrityStatus =
+      report.evidenceSha256 && actualHash !== report.evidenceSha256
+        ? "MISMATCH"
+        : report.evidenceSha256
+          ? "VERIFIED"
+          : "NOT_RECORDED";
+    if (integrityStatus === "MISMATCH") {
+      await prisma.incidentReport.update({
+        where: { id: report.id },
+        data: { evidenceIntegrityStatus: "MISMATCH" },
+      });
+      await logAudit({
+        actorId: user.id,
+        action: "EVIDENCE_INTEGRITY_MISMATCH",
+        resourceType: "IncidentReport",
+        resourceId: report.id,
+        outcome: "DENIED",
+        metadata: { actualSha256: actualHash, recordedSha256: report.evidenceSha256 },
+      });
+      return NextResponse.json(
+        { error: "Evidence integrity mismatch. This file has been quarantined from download." },
+        { status: 409 }
       );
     }
 

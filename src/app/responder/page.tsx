@@ -154,6 +154,18 @@ export default function ResponderPage() {
     t.responder.preAcceptPrivacy,
   ]);
 
+  // Deterministic polling fallback whenever SSE is disconnected so verified
+  // responders still receive updates on serverless or flaky connections.
+  useEffect(() => {
+    if (!user || user.responderVerificationStatus !== "VERIFIED" || sseConnected) {
+      return;
+    }
+    const poll = window.setInterval(() => {
+      void loadData();
+    }, 4000);
+    return () => window.clearInterval(poll);
+  }, [user, sseConnected, loadData]);
+
   const persistProfile = async (nextProfile: ResponderProfile) => {
     setBusy(true);
     setError(null);

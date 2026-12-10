@@ -1,13 +1,19 @@
 import { getSessionUserFromRequest, isVerifiedResponder } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_SOS_STATUSES } from "@/lib/constants";
-import { expireStaleSosSessions, serializeSosForViewer } from "@/lib/sos-service";
+import {
+  expireStaleSosSessions,
+  getNearbyCommunityAlertsForUser,
+  getTrustedContactAlertsForUser,
+  processOverdueSafetyCheckIns,
+  serializeSosForViewer,
+} from "@/lib/sos-service";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const user = await getSessionUserFromRequest(req);
-  if (!user) {
+  const initialUser = await getSessionUserFromRequest(req);
+  if (!initialUser) {
     return new Response("Unauthorized", { status: 401 });
   }
 
@@ -16,26 +22,48 @@ export async function GET(req: Request) {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const sendSnapshot = async () => {
+      let timer: ReturnType<typeof setInterval> | null = null;
+      const closeStream = () => {
         if (closed) return;
+        closed = true;
+        if (timer) clearInterval(timer);
+        try {
+          controller.close();
+        } catch {}
+      };
+
+      const sendSnapshot = async (reverify: boolean) => {
+        if (closed) return;
+        // Re-verify session and responder verification status on every tick so
+        // revoked sessions or suspended responders lose access immediately.
+        const currentUser = reverify
+          ? await getSessionUserFromRequest(req)
+          : initialUser;
+        if (!currentUser) {
+          closeStream();
+          return;
+        }
+
         await expireStaleSosSessions();
+        await processOverdueSafetyCheckIns();
 
         const ownSessions = await prisma.sosSession.findMany({
-          where: { userId: user.id },
+          where: { userId: currentUser.id },
           orderBy: { createdAt: "desc" },
           take: 5,
           include: {
             dispatches: true,
             acceptedByResponder: { select: { id: true, name: true } },
+            communityAcks: { select: { userId: true, actionType: true } },
           },
         });
 
         let responderDispatches: unknown[] = [];
         // Capability-based gate, not a separate responder account role.
-        if (isVerifiedResponder(user)) {
+        if (isVerifiedResponder(currentUser)) {
           const activeDispatches = await prisma.sosDispatch.findMany({
             where: {
-              responderUserId: user.id,
+              responderUserId: currentUser.id,
               status: { in: ["NOTIFIED", "ACCEPTED"] },
               sosSession: { status: { in: [...ACTIVE_SOS_STATUSES] } },
             },
@@ -44,46 +72,50 @@ export async function GET(req: Request) {
                 include: {
                   dispatches: true,
                   acceptedByResponder: { select: { id: true, name: true } },
+                  communityAcks: { select: { userId: true, actionType: true } },
                 },
               },
             },
           });
           responderDispatches = activeDispatches
-            .map((d) => serializeSosForViewer(d.sosSession, user))
+            .map((d) => serializeSosForViewer(d.sosSession, currentUser))
             .filter(Boolean);
         }
+
+        const [nearbyAlerts, trustedAlerts] = await Promise.all([
+          getNearbyCommunityAlertsForUser(currentUser),
+          getTrustedContactAlertsForUser(currentUser),
+        ]);
 
         const payload = JSON.stringify({
           ts: Date.now(),
           ownSessions: ownSessions
-            .map((s) => serializeSosForViewer(s, user))
+            .map((s) => serializeSosForViewer(s, currentUser))
             .filter(Boolean),
           responderAlerts: responderDispatches,
+          nearbyAlerts,
+          trustedAlerts,
         });
 
-        controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
+        if (!closed) {
+          controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
+        }
       };
 
-      await sendSnapshot();
-      const timer = setInterval(async () => {
+      await sendSnapshot(false);
+      timer = setInterval(async () => {
         if (closed) {
-          clearInterval(timer);
+          if (timer) clearInterval(timer);
           return;
         }
         try {
-          await sendSnapshot();
+          await sendSnapshot(true);
         } catch {
-          clearInterval(timer);
+          closeStream();
         }
       }, 2500);
 
-      req.signal.addEventListener("abort", () => {
-        closed = true;
-        clearInterval(timer);
-        try {
-          controller.close();
-        } catch {}
-      });
+      req.signal.addEventListener("abort", closeStream);
     },
   });
 

@@ -3,6 +3,7 @@ import { getSessionUserFromRequest, isVerifiedResponder } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   expireStaleSosSessions,
+  processOverdueSafetyCheckIns,
   serializeSosForViewer,
 } from "@/lib/sos-service";
 import { logAudit } from "@/lib/audit";
@@ -35,6 +36,7 @@ export async function GET(req: Request) {
   }
 
   await expireStaleSosSessions();
+  await processOverdueSafetyCheckIns();
 
   const dispatches = await prisma.sosDispatch.findMany({
     where: {
@@ -49,6 +51,7 @@ export async function GET(req: Request) {
           dispatches: true,
           user: { select: { id: true, name: true } },
           acceptedByResponder: { select: { id: true, name: true } },
+          communityAcks: { select: { userId: true, actionType: true } },
         },
       },
     },

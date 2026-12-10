@@ -32,11 +32,16 @@ import {
 } from "@/components/MotionPrimitives";
 
 interface HomeStats {
-  reportsCount: number;
-  syntheticDemoCount: number;
-  liveSubmittedCount: number;
-  verifiedRespondersCount: number;
-  sosSessionsCount: number;
+  reportsCount: number | null;
+  syntheticDemoCount: number | null;
+  liveSubmittedCount: number | null;
+  verifiedRespondersCount: number | null;
+  sosSessionsCount: number | null;
+}
+
+interface HomeTransparency {
+  reportCountBand: string;
+  sosSessionCountBand: string;
 }
 
 const PILLAR_ICONS = [
@@ -56,25 +61,44 @@ const SITUATION_ACCENTS = [
 
 export default function HomePage() {
   const { user } = useAuth();
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
   const [stats, setStats] = useState<HomeStats | null>(null);
+  const [transparency, setTransparency] = useState<HomeTransparency | null>(null);
   const [showPrivacyDetails, setShowPrivacyDetails] = useState(false);
 
   useEffect(() => {
     fetch("/api/insights", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { totals?: HomeStats } | null) => {
-        if (data?.totals) setStats(data.totals);
-      })
+      .then(
+        (
+          data: {
+            totals?: HomeStats;
+            transparencyReport?: HomeTransparency;
+          } | null
+        ) => {
+          if (data?.totals) setStats(data.totals);
+          if (data?.transparencyReport) setTransparency(data.transparencyReport);
+        }
+      )
       .catch(() => {});
   }, []);
 
-  const isStaff =
-    user?.role === "CASE_HANDLER" ||
-    user?.role === "INSTITUTION_ADMIN" ||
-    user?.role === "SUPER_ADMIN";
+  const renderStat = (value: number | null | undefined, fallbackBand?: string) => {
+    if (!stats) return "—";
+    if (typeof value === "number") return <AnimatedNumber value={value} />;
+    return (
+      <span
+        className="text-xl font-semibold tracking-tight sm:text-2xl"
+        title={t.insights.publicThresholdNotice}
+      >
+        {fallbackBand ?? "<5"}
+      </span>
+    );
+  };
+
+  const canOpenCaseTriage = user?.role === "CASE_HANDLER";
   const isAdmin =
-    user?.role === "INSTITUTION_ADMIN" || user?.role === "SUPER_ADMIN";
+    user?.role === "COMMUNITY_LEADER" || user?.role === "SUPER_ADMIN";
 
   return (
     <PageTransition>
@@ -143,7 +167,7 @@ export default function HomePage() {
                     {t.home.statResponders}
                   </p>
                   <p className="mt-1 font-display text-3xl font-semibold leading-none text-[#344e5b]">
-                    {stats ? <AnimatedNumber value={stats.verifiedRespondersCount} /> : "—"}
+                    {renderStat(stats?.verifiedRespondersCount)}
                   </p>
                 </div>
                 <div>
@@ -151,7 +175,7 @@ export default function HomePage() {
                     {t.home.statReports}
                   </p>
                   <p className="mt-1 font-display text-3xl font-semibold leading-none text-[#344e5b]">
-                    {stats ? <AnimatedNumber value={stats.reportsCount} /> : "—"}
+                    {renderStat(stats?.reportsCount, transparency?.reportCountBand)}
                   </p>
                 </div>
                 <div>
@@ -159,7 +183,7 @@ export default function HomePage() {
                     {t.home.statSos}
                   </p>
                   <p className="mt-1 font-display text-3xl font-semibold leading-none text-[#344e5b]">
-                    {stats ? <AnimatedNumber value={stats.sosSessionsCount} /> : "—"}
+                    {renderStat(stats?.sosSessionsCount, transparency?.sosSessionCountBand)}
                   </p>
                 </div>
               </div>
@@ -196,6 +220,44 @@ export default function HomePage() {
                       </p>
                     </div>
 
+                    {canOpenCaseTriage && (
+                      <Link
+                        href="/cases"
+                        className="group flex items-center justify-between rounded-xl bg-teal-800 px-4 py-3 text-xs font-bold uppercase tracking-[0.08em] text-white shadow-sm transition hover:bg-teal-900"
+                      >
+                        <span className="flex items-center gap-2">
+                          <ShieldCheck className="h-4 w-4" />
+                          {locale === "id"
+                            ? "Buka Dashboard Penangan Kasus"
+                            : "Open Case Handler Dashboard"}
+                        </span>
+                        <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                      </Link>
+                    )}
+
+                    {isAdmin && (
+                      <Link
+                        href={
+                          user.role === "COMMUNITY_LEADER"
+                            ? "/admin/community"
+                            : "/admin"
+                        }
+                        className="group flex items-center justify-between rounded-xl bg-[#426477] px-4 py-3 text-xs font-bold uppercase tracking-[0.08em] text-white shadow-sm transition hover:bg-[#344e5b]"
+                      >
+                        <span className="flex items-center gap-2">
+                          <UserCheck className="h-4 w-4" />
+                          {user.role === "COMMUNITY_LEADER"
+                            ? locale === "id"
+                              ? "Buka Dashboard Komunitas"
+                              : "Open Community Dashboard"
+                            : locale === "id"
+                              ? "Buka Dashboard Super Admin"
+                              : "Open Super Admin Dashboard"}
+                        </span>
+                        <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                      </Link>
+                    )}
+
                     <MemberResponderStatus />
 
                     <div className="grid gap-1.5 border-t border-slate-200 pt-3">
@@ -225,26 +287,30 @@ export default function HomePage() {
                           <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       )}
-                      {isStaff && (
+                      {canOpenCaseTriage && (
                         <Link
                           href="/cases"
                           className="group flex items-center justify-between rounded-lg px-3 py-3 text-xs font-semibold text-slate-700 transition hover:bg-sky-50 hover:text-slate-900"
                         >
                           <span className="flex items-center gap-2">
-                            <ShieldCheck className="h-3.5 w-3.5 text-teal-300" />
-                            {t.home.goCaseTriage}
+                            <ShieldCheck className="h-3.5 w-3.5 text-teal-700" />
+                            {locale === "id"
+                              ? "Dashboard Penangan Kasus"
+                              : "Case Handler dashboard"}
                           </span>
                           <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       )}
                       {isAdmin && (
                         <Link
-                          href="/admin"
+                          href={user.role === "COMMUNITY_LEADER" ? "/admin/community" : "/admin"}
                           className="group flex items-center justify-between rounded-lg px-3 py-3 text-xs font-semibold text-slate-700 transition hover:bg-sky-50 hover:text-slate-900"
                         >
                           <span className="flex items-center gap-2">
                             <UserCheck className="h-3.5 w-3.5 text-teal-300" />
-                            {t.home.goAdminLogs}
+                            {user.role === "COMMUNITY_LEADER"
+                              ? locale === "id" ? "Dashboard komunitas" : "Community dashboard"
+                              : locale === "id" ? "Dashboard Super Admin" : "Super Admin dashboard"}
                           </span>
                           <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
@@ -371,7 +437,7 @@ export default function HomePage() {
                 {t.home.statReports}
               </p>
               <p className="mt-1 font-display text-4xl font-semibold leading-none text-slate-950 sm:text-5xl">
-                {stats ? <AnimatedNumber value={stats.reportsCount} /> : "—"}
+                {renderStat(stats?.reportsCount, transparency?.reportCountBand)}
               </p>
             </div>
             <div className="px-4 py-4 sm:px-5">
@@ -379,7 +445,7 @@ export default function HomePage() {
                 {t.home.statResponders}
               </p>
               <p className="mt-1 font-display text-4xl font-semibold leading-none text-teal-800 sm:text-5xl">
-                {stats ? <AnimatedNumber value={stats.verifiedRespondersCount} /> : "—"}
+                {renderStat(stats?.verifiedRespondersCount)}
               </p>
             </div>
             <div className="border-t border-slate-300 px-4 py-4 sm:px-5 lg:border-t-0">
@@ -387,7 +453,7 @@ export default function HomePage() {
                 {t.home.statSos}
               </p>
               <p className="mt-1 font-display text-4xl font-semibold leading-none text-slate-950 sm:text-5xl">
-                {stats ? <AnimatedNumber value={stats.sosSessionsCount} /> : "—"}
+                {renderStat(stats?.sosSessionsCount, transparency?.sosSessionCountBand)}
               </p>
             </div>
             <div className="border-t border-slate-300 px-4 py-4 sm:px-5 lg:border-t-0">
@@ -395,11 +461,25 @@ export default function HomePage() {
                 {t.home.statLiveDemo}
               </p>
               <p className="mt-1 font-display text-4xl font-semibold leading-none text-slate-950 sm:text-5xl">
-                {stats ? <AnimatedNumber value={stats.syntheticDemoCount} /> : "—"}
-                <span className="mx-1 text-slate-400">/</span>
-                <span className="text-teal-800">
-                  {stats ? <AnimatedNumber value={stats.liveSubmittedCount} /> : "—"}
-                </span>
+                {!stats ? (
+                  "—"
+                ) : typeof stats.syntheticDemoCount === "number" &&
+                  typeof stats.liveSubmittedCount === "number" ? (
+                  <>
+                    <AnimatedNumber value={stats.syntheticDemoCount} />
+                    <span className="mx-1 text-slate-400">/</span>
+                    <span className="text-teal-800">
+                      <AnimatedNumber value={stats.liveSubmittedCount} />
+                    </span>
+                  </>
+                ) : (
+                  <span
+                    className="text-lg font-semibold text-slate-600 sm:text-xl"
+                    title={t.insights.publicThresholdNotice}
+                  >
+                    {t.insights.restricted}
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -499,7 +579,27 @@ export default function HomePage() {
             })}
           </div>
 
-          <div className="mt-5 flex items-center justify-end">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="g-eyebrow text-[9px] text-slate-500">
+                {locale === "id" ? "LAYANAN LAINNYA:" : "MORE SERVICES:"}
+              </span>
+              {[
+                { href: "/safe-zone", label: t.nav.safeZone },
+                { href: "/recovery", label: t.nav.recovery },
+                { href: "/community", label: t.nav.community },
+                { href: "/communities", label: t.nav.supportCommunities },
+              ].map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-700 transition hover:border-teal-400 hover:text-teal-900"
+                >
+                  {item.label}
+                  <ArrowUpRight className="h-3 w-3" />
+                </Link>
+              ))}
+            </div>
             <Link
               href="/insights"
               className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-teal-800 hover:text-teal-950"

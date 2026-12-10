@@ -1,20 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
-  CheckCircle2,
+  BookOpen,
+  Building2,
+  FileWarning,
+  HeartHandshake,
   Lock,
+  MapPin,
   ShieldAlert,
   UserCheck,
-  XCircle,
+  Users,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { PageSkeleton } from "@/components/LoadingSkeleton";
 import {
   AnimatedNumber,
-  ExpandableSection,
   PageTransition,
 } from "@/components/MotionPrimitives";
 import type { UserRole, VerificationStatus } from "@/lib/constants";
@@ -59,24 +63,21 @@ interface AbuseEntry {
 }
 
 export default function AdminPage() {
+  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
-  const { t, notify } = usePreferences();
+  const { t, locale, notify } = usePreferences();
+  const isId = locale === "id";
 
   const [responders, setResponders] = useState<ResponderApplicant[]>([]);
   const [logs, setLogs] = useState<AuditEntry[]>([]);
   const [abuseReports, setAbuseReports] = useState<AbuseEntry[]>([]);
+  const [busyAbuseId, setBusyAbuseId] = useState<string | null>(null);
   const [denied, setDenied] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
   const [outcomeFilter, setOutcomeFilter] = useState<string>("ALL");
-  const [actionTarget, setActionTarget] = useState<{
-    userId: string;
-    decision: "REJECTED" | "SUSPENDED";
-  } | null>(null);
-  const [reasonNote, setReasonNote] = useState("");
+  const [auditPage, setAuditPage] = useState(1);
 
   const loadAdminData = useCallback(async () => {
-    if (!user) return;
+    if (!user || user.role !== "SUPER_ADMIN") return;
     const [respRes, auditRes] = await Promise.all([
       fetch("/api/admin/responders", { cache: "no-store" }),
       fetch("/api/admin/audit", { cache: "no-store" }),
@@ -106,42 +107,52 @@ export default function AdminPage() {
     }
   }, [user]);
 
+  const handleReviewAbuse = async (abuseId: string, nextStatus: "OPEN" | "REVIEWED") => {
+    setBusyAbuseId(abuseId);
+    try {
+      const res = await fetch(`/api/admin/abuse/${abuseId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) {
+        const err = (await res.json()) as { error?: string };
+        notify(
+          err.error ??
+            (isId
+              ? "Gagal memperbarui laporan penyalahgunaan."
+              : "Failed to update abuse report."),
+          "error"
+        );
+        return;
+      }
+      notify(
+        nextStatus === "REVIEWED"
+          ? isId
+            ? "Laporan penyalahgunaan SOS ditandai sudah ditinjau."
+            : "SOS abuse report marked as reviewed."
+          : isId
+            ? "Laporan penyalahgunaan SOS dibuka kembali."
+            : "SOS abuse report reopened.",
+        "success"
+      );
+      await loadAdminData();
+    } catch {
+      notify(t.common.networkError, "error");
+    } finally {
+      setBusyAbuseId(null);
+    }
+  };
+
   useEffect(() => {
     void loadAdminData();
   }, [loadAdminData]);
 
-  const handleVerify = async (
-    targetUserId: string,
-    decision: "VERIFIED" | "REJECTED" | "SUSPENDED",
-    rejectionReason?: string
-  ) => {
-    setBusyId(targetUserId);
-    setFeedback(null);
-    try {
-      const res = await fetch(`/api/admin/responders/${targetUserId}/verify`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          decision,
-          ...(rejectionReason?.trim()
-            ? { rejectionReason: rejectionReason.trim() }
-            : {}),
-        }),
-      });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setFeedback(data.error ?? t.common.networkError);
-        return;
-      }
-      setActionTarget(null);
-      setReasonNote("");
-      setFeedback(t.admin.updatedFeedback);
-      notify(t.admin.updatedFeedback, "success");
-      await loadAdminData();
-    } finally {
-      setBusyId(null);
+  useEffect(() => {
+    if (!authLoading && user?.role === "COMMUNITY_LEADER") {
+      router.replace("/admin/community");
     }
-  };
+  }, [authLoading, router, user]);
 
   if (authLoading) {
     return <PageSkeleton title={t.common.loadingWorkspace} cards={3} />;
@@ -182,34 +193,145 @@ export default function AdminPage() {
     );
   }
 
+  if (user.role !== "SUPER_ADMIN") {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-12">
+        <div className="g-card space-y-4 p-6 text-center">
+          <h1 className="font-display text-2xl font-semibold text-slate-900">
+            {isId ? "Ruang kerja admin terpisah" : "Admin workspaces are separate"}
+          </h1>
+          <p className="text-sm leading-6 text-slate-600">
+            {isId
+              ? "Ketua Komunitas diarahkan ke dashboard komunitas. Pengelolaan platform hanya tersedia untuk Super Admin."
+              : "Community Leaders use their community dashboard. Platform-wide management is reserved for Super Admins."}
+          </p>
+          <Link
+            href="/admin/community"
+            className="inline-flex min-h-11 items-center rounded-xl bg-teal-800 px-4 text-sm font-bold text-white"
+          >
+            {isId ? "Buka dashboard komunitas" : "Open community dashboard"}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const managementItems = [
+    {
+      href: "/admin/responders",
+      title: isId ? "Verifikasi responder" : "Verify responders",
+      description: isId
+        ? "Tinjau dan kelola akses responder di ruang kerja terpisah."
+        : "Review and manage responder access in its own workspace.",
+      icon: UserCheck,
+    },
+    {
+      href: "/admin/cases",
+      title: isId ? "Kasus & tindak lanjut" : "Cases & follow-up",
+      description: isId
+        ? "Tinjau dan tangani laporan sesuai cakupan akses."
+        : "Review and handle reports within your access scope.",
+      icon: FileWarning,
+    },
+    {
+      href: "/admin/safe-zones",
+      title: isId ? "Fasilitas bantuan" : "Support facilities",
+      description: isId
+        ? "Verifikasi usulan layanan sebelum ditampilkan sebagai terverifikasi."
+        : "Verify service suggestions before they appear as trusted.",
+      icon: MapPin,
+    },
+    {
+      href: "/admin/volunteers",
+      title: isId ? "Relawan pencegahan" : "Prevention volunteers",
+      description: isId
+        ? "Tinjau pengajuan relawan berdasarkan cakupan institusi."
+        : "Review prevention volunteer applications by institution scope.",
+      icon: Users,
+    },
+    {
+      href: "/admin/communities",
+      title: isId ? "Semua komunitas" : "All communities",
+      description: isId
+        ? "Pantau seluruh komunitas, kegiatan, anggota, serta beri peringatan atau tangguhkan."
+        : "Inspect every community, its activities and members, and issue warnings or suspensions.",
+      icon: Building2,
+    },
+    {
+      href: "/admin/community/proposals",
+      title: isId ? "Proposal komunitas" : "Community proposals",
+      description: isId
+        ? "Tinjau dukungan, setujui komunitas, dan putuskan pengangkatan ketua secara terpisah."
+        : "Review endorsements, approve communities, and decide leader appointments separately.",
+      icon: Users,
+    },
+    {
+      href: "/admin/education/contributors",
+      title: isId ? "Verifikasi ahli edukasi" : "Verify education experts",
+      description: isId
+        ? "Periksa kualifikasi sebelum memberi status ahli terverifikasi."
+        : "Review qualifications before approving verified expert status.",
+      icon: BookOpen,
+    },
+    {
+      href: "/admin/education/moderation",
+      title: isId ? "Moderasi materi edukasi" : "Review education materials",
+      description: isId
+        ? "Tinjau artikel dan video yang dikirim komunitas."
+        : "Review articles and videos submitted by the community.",
+      icon: HeartHandshake,
+    },
+  ];
+
   const pendingCount = responders.filter(
     (r) => r.verificationStatus === "PENDING"
   ).length;
   const verifiedCount = responders.filter(
     (r) => r.verificationStatus === "VERIFIED"
   ).length;
+  const openAbuseCount = abuseReports.filter((a) => a.status === "OPEN").length;
   const filteredLogs =
     outcomeFilter === "ALL"
       ? logs
       : logs.filter((l) => l.outcome === outcomeFilter);
+  const auditPageSize = 10;
+  const auditPageCount = Math.max(
+    1,
+    Math.ceil(filteredLogs.length / auditPageSize)
+  );
+  const currentAuditPage = Math.min(auditPage, auditPageCount);
+  const visibleLogs = filteredLogs.slice(
+    (currentAuditPage - 1) * auditPageSize,
+    currentAuditPage * auditPageSize
+  );
 
   return (
-    <PageTransition className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
-      <div className="g-page-head g-page-head--peach">
-        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-peach-100 bg-white/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-700">
-          <UserCheck className="h-3.5 w-3.5 text-teal-700" />
-          {t.admin.title}
+    <PageTransition className="mx-auto max-w-[1600px] space-y-6">
+      <header className="overflow-hidden rounded-2xl border border-indigo-100 bg-gradient-to-br from-white via-[#f2f5ff] to-[#e5ebff] p-5 shadow-sm sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-5">
+          <div>
+            <p className="g-eyebrow text-[9px] text-indigo-700">
+              {isId ? "DASHBOARD SUPER ADMIN" : "SUPER ADMIN DASHBOARD"}
+            </p>
+            <h1 className="mt-2 font-display text-3xl font-semibold text-slate-950 sm:text-4xl">
+              {isId ? "Selamat datang, Super Admin" : "Good morning, Super Admin"}
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+              {isId
+                ? "Pantau antrean keselamatan dan kelola layanan GUARDIAN dari satu tempat."
+                : "Monitor safety queues and manage GUARDIAN services from one workspace."}
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/80 bg-white/80 px-4 py-3 text-right shadow-sm">
+            <p className="text-xs font-bold text-slate-900">{user.name}</p>
+            <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-indigo-700">
+              {t.enums.roles[user.role]}
+            </p>
+          </div>
         </div>
-        <h1 className="flex items-center gap-2 font-display text-3xl font-semibold text-slate-900 sm:text-4xl">
-          <UserCheck className="h-6 w-6 text-teal-700" />
-          {t.admin.title}
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-600">
-          {t.admin.subtitle}
-        </p>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+        <div className="mt-6 grid grid-cols-2 gap-3 2xl:grid-cols-4">
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5">
             <p className="text-[11px] font-semibold text-slate-600">
               {t.admin.kpiPending}
             </p>
@@ -217,7 +339,7 @@ export default function AdminPage() {
               <AnimatedNumber value={pendingCount} />
             </p>
           </div>
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5">
             <p className="text-[11px] font-semibold text-slate-600">
               {t.admin.kpiVerified}
             </p>
@@ -225,15 +347,15 @@ export default function AdminPage() {
               <AnimatedNumber value={verifiedCount} />
             </p>
           </div>
-          <div className="rounded-xl border border-red-200 bg-red-50/70 p-3.5">
+          <div className="rounded-xl border border-red-200 bg-red-50/80 p-3.5">
             <p className="text-[11px] font-semibold text-slate-600">
               {t.admin.kpiAbuse}
             </p>
             <p className="mt-0.5 font-display text-2xl font-semibold text-red-700">
-              <AnimatedNumber value={abuseReports.length} />
+              <AnimatedNumber value={openAbuseCount} />
             </p>
           </div>
-          <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3.5">
+          <div className="rounded-xl border border-sky-200 bg-sky-50/80 p-3.5">
             <p className="text-[11px] font-semibold text-slate-600">
               {t.admin.kpiAudit}
             </p>
@@ -242,195 +364,140 @@ export default function AdminPage() {
             </p>
           </div>
         </div>
-      </div>
+      </header>
 
-      {feedback && (
-        <div className="rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-semibold text-teal-900">
-          {feedback}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-6">
+      <section aria-labelledby="platform-management-heading" className="space-y-3">
+        <div>
+          <h2 id="platform-management-heading" className="font-display text-xl font-semibold text-slate-900">
+            {isId ? "Kelola platform" : "Manage the platform"}
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            {isId
+              ? "Pilih ruang kerja untuk mengelola platform. Dashboard menampilkan ringkasan dan aktivitas terbaru."
+              : "Choose a workspace to manage the platform. This dashboard keeps key summaries and recent activity in view."}
+          </p>
         </div>
-      )}
-
-      {/* Responder Verification Queue */}
-      <section className="g-card p-5 sm:p-6">
-        <h2 className="font-display text-xl font-semibold text-slate-900">
-          {t.admin.queueTitle} ({responders.length})
-        </h2>
-        <div className="mt-4 space-y-3">
-          {responders.length === 0 && (
-            <div className="g-empty">
-              <span className="g-icon-chip mx-auto">
-                <UserCheck className="h-5 w-5" />
-              </span>
-              <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-slate-500">
-                {t.admin.queueEmpty}
-              </p>
-            </div>
-          )}
-          {responders.map((r) => (
-            <div
-              key={r.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 p-4"
-            >
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-bold text-slate-900">
-                    {r.user.name}
-                  </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                      r.verificationStatus === "VERIFIED"
-                        ? "bg-teal-100 text-teal-900"
-                        : r.verificationStatus === "PENDING"
-                        ? "bg-amber-100 text-amber-900"
-                        : "bg-red-100 text-red-900"
-                    }`}
-                  >
-                    {t.enums.verification[r.verificationStatus]}
-                  </span>
-                  <span className="font-mono text-[11px] text-slate-500">
-                    {t.admin.rolePrefix}{" "}
-                    {t.enums.roles[r.user.role as UserRole] ?? r.user.role}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  {r.user.email} &bull; {t.admin.scopePrefix}{" "}
-                  {r.user.institutionScope} &bull; {t.admin.radiusPrefix}{" "}
-                  {r.radiusKm} km
-                </p>
-                {r.skillsNote && (
-                  <p className="mt-1 text-xs text-slate-700">
-                    {t.admin.notePrefix} {r.skillsNote}
-                  </p>
-                )}
-                {r.rejectionReason && (
-                  <p className="mt-1 text-xs font-medium text-red-700">
-                    {t.admin.reasonPrefix} {r.rejectionReason}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {r.verificationStatus !== "VERIFIED" && (
-                  <button
-                    type="button"
-                    disabled={busyId === r.userId}
-                    onClick={() => handleVerify(r.userId, "VERIFIED")}
-                    className="inline-flex items-center gap-1 rounded-xl bg-teal-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-900"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />{" "}
-                    {t.admin.btnApprove}
-                  </button>
-                )}
-                {r.verificationStatus !== "REJECTED" && (
-                  <button
-                    type="button"
-                    disabled={busyId === r.userId}
-                    onClick={() => {
-                      setActionTarget({
-                        userId: r.userId,
-                        decision: "REJECTED",
-                      });
-                      setReasonNote("");
-                    }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> {t.admin.btnReject}
-                  </button>
-                )}
-                {r.verificationStatus === "VERIFIED" && (
-                  <button
-                    type="button"
-                    disabled={busyId === r.userId}
-                    onClick={() => {
-                      setActionTarget({
-                        userId: r.userId,
-                        decision: "SUSPENDED",
-                      });
-                      setReasonNote("");
-                    }}
-                    className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
-                  >
-                    {t.admin.btnSuspend}
-                  </button>
-                )}
-              </div>
-
-              <div className="w-full">
-                <ExpandableSection open={actionTarget?.userId === r.userId}>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-                    <input
-                      type="text"
-                      value={reasonNote}
-                      onChange={(e) => setReasonNote(e.target.value)}
-                      placeholder={`${t.admin.reasonPlaceholderPrefix} ${
-                        actionTarget
-                          ? t.enums.verification[actionTarget.decision]
-                          : ""
-                      }...`}
-                      className="min-w-[220px] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                    />
-                    <button
-                      type="button"
-                      disabled={busyId === r.userId}
-                      onClick={() =>
-                        actionTarget &&
-                        void handleVerify(
-                          r.userId,
-                          actionTarget.decision,
-                          reasonNote
-                        )
-                      }
-                      className="rounded-xl bg-red-700 px-3.5 py-2 text-xs font-semibold text-white"
-                    >
-                      {t.admin.btnConfirm}{" "}
-                      {actionTarget
-                        ? t.enums.verification[actionTarget.decision]
-                        : ""}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActionTarget(null)}
-                      className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600"
-                    >
-                      {t.common.cancel}
-                    </button>
-                  </div>
-                </ExpandableSection>
-              </div>
-            </div>
-          ))}
+        <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+          {managementItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="g-card group flex min-h-32 items-start gap-3 p-4 transition hover:-translate-y-0.5 hover:border-indigo-300"
+              >
+                <span className="g-icon-chip shrink-0">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span>
+                  <span className="block font-semibold text-slate-900">{item.title}</span>
+                  <span className="mt-1 block text-sm leading-5 text-slate-600">{item.description}</span>
+                </span>
+              </Link>
+            );
+          })}
         </div>
       </section>
 
       {/* SOS Abuse Reports */}
-      {abuseReports.length > 0 && (
-        <section className="rounded-2xl border border-red-200 bg-white p-5 shadow-sm sm:p-6">
-          <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-red-900">
-            <ShieldAlert className="h-4 w-4" />
-            {t.admin.abuseTitle} ({abuseReports.length})
-          </h2>
-          <div className="mt-3 space-y-2">
-            {abuseReports.map((ab) => (
-              <div
-                key={ab.id}
-                className="rounded-2xl border border-red-100 bg-red-50/50 p-3.5 text-xs"
-              >
-                <p className="font-bold text-slate-900">
-                  {t.admin.targetPrefix} {ab.targetType} &bull;{" "}
-                  {t.admin.reporterPrefix} {ab.reportedBy.name} (
-                  {t.enums.roles[ab.reportedBy.role as UserRole] ??
-                    ab.reportedBy.role}
-                  )
-                </p>
-                <p className="mt-1 text-slate-700">{ab.reason}</p>
-              </div>
-            ))}
+        <section id="sos-abuse" className="rounded-2xl border border-red-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-red-900">
+              <ShieldAlert className="h-4 w-4" />
+              {t.admin.abuseTitle} ({abuseReports.length})
+            </h2>
+            {abuseReports.length > 0 && (
+              <span className="rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-red-800">
+                {openAbuseCount} {isId ? "terbuka" : "open"}
+              </span>
+            )}
           </div>
+          {abuseReports.length === 0 ? (
+            <p className="mt-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+              {isId ? "Tidak ada laporan penyalahgunaan SOS yang perlu ditinjau." : "There are no SOS safety reports to review."}
+            </p>
+          ) : (
+            <div className="mt-3 space-y-2.5">
+              {abuseReports.map((ab) => {
+                const isReviewed = ab.status === "REVIEWED";
+                return (
+                  <div
+                    key={ab.id}
+                    className={`rounded-2xl border p-3.5 text-xs ${
+                      isReviewed
+                        ? "border-slate-200 bg-slate-50/70"
+                        : "border-red-100 bg-red-50/50"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              isReviewed
+                                ? "bg-emerald-100 text-emerald-900"
+                                : "bg-red-100 text-red-800"
+                            }`}
+                          >
+                            {isReviewed
+                              ? isId
+                                ? "Ditinjau"
+                                : "Reviewed"
+                              : isId
+                                ? "Terbuka"
+                                : "Open"}
+                          </span>
+                          <span className="font-mono text-[10px] font-semibold text-slate-500">
+                            {ab.sosSession.alertType} ·{" "}
+                            {new Date(ab.createdAt).toLocaleString(
+                              isId ? "id-ID" : "en-US"
+                            )}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 font-bold text-slate-900">
+                          {t.admin.targetPrefix} {ab.targetType} &bull;{" "}
+                          {t.admin.reporterPrefix} {ab.reportedBy.name} (
+                          {t.enums.roles[ab.reportedBy.role as UserRole] ??
+                            ab.reportedBy.role}
+                          )
+                        </p>
+                        <p className="mt-1 text-slate-700">{ab.reason}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyAbuseId === ab.id}
+                        onClick={() =>
+                          void handleReviewAbuse(
+                            ab.id,
+                            isReviewed ? "OPEN" : "REVIEWED"
+                          )
+                        }
+                        className={`shrink-0 rounded-xl px-3 py-2 text-[11px] font-bold transition disabled:opacity-60 ${
+                          isReviewed
+                            ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                            : "bg-teal-800 text-white hover:bg-teal-900"
+                        }`}
+                      >
+                        {isReviewed
+                          ? isId
+                            ? "Buka kembali"
+                            : "Reopen"
+                          : isId
+                            ? "Tandai ditinjau"
+                            : "Mark reviewed"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
-      )}
 
       {/* Audit Logs */}
-      <section className="g-card p-5 sm:p-6">
+      <section id="audit-log" className="g-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl font-semibold text-slate-900">
             {t.admin.auditTitle} ({filteredLogs.length})
@@ -440,7 +507,10 @@ export default function AdminPage() {
               <button
                 key={f}
                 type="button"
-                onClick={() => setOutcomeFilter(f)}
+                onClick={() => {
+                  setOutcomeFilter(f);
+                  setAuditPage(1);
+                }}
                 aria-pressed={outcomeFilter === f}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                   outcomeFilter === f
@@ -475,7 +545,7 @@ export default function AdminPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredLogs.map((l) => (
+              {visibleLogs.map((l) => (
                 <tr key={l.id}>
                   <td className="whitespace-nowrap py-2.5 pr-3 text-[11px] text-slate-500">
                     {new Date(l.createdAt).toLocaleString()}
@@ -513,7 +583,147 @@ export default function AdminPage() {
           </table>
           )}
         </div>
+        {filteredLogs.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <p className="text-xs text-slate-500">
+              {isId ? "Menampilkan" : "Showing"}{" "}
+              {(currentAuditPage - 1) * auditPageSize + 1}-
+              {Math.min(currentAuditPage * auditPageSize, filteredLogs.length)}{" "}
+              {isId ? "dari" : "of"} {filteredLogs.length}
+            </p>
+            <nav
+              aria-label={isId ? "Halaman log audit" : "Audit log pages"}
+              className="flex items-center gap-2"
+            >
+              <button
+                type="button"
+                disabled={currentAuditPage === 1}
+                onClick={() =>
+                  setAuditPage((page) => Math.max(1, page - 1))
+                }
+                className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {isId ? "Sebelumnya" : "Previous"}
+              </button>
+              <span className="text-xs font-semibold text-slate-600">
+                {currentAuditPage} / {auditPageCount}
+              </span>
+              <button
+                type="button"
+                disabled={currentAuditPage === auditPageCount}
+                onClick={() =>
+                  setAuditPage((page) =>
+                    Math.min(auditPageCount, page + 1)
+                  )
+                }
+                className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {isId ? "Berikutnya" : "Next"}
+              </button>
+            </nav>
+          </div>
+        )}
       </section>
+        </div>
+
+        <aside className="space-y-4">
+          <section className="g-card space-y-3 p-4">
+            <div>
+              <p className="g-eyebrow text-[9px] text-indigo-700">
+                {isId ? "TINDAKAN" : "ACTIONS"}
+              </p>
+              <h2 className="mt-1 font-display text-lg font-semibold text-slate-900">
+                {isId ? "Perlu ditinjau" : "Needs review"}
+              </h2>
+            </div>
+            <Link
+              href="/admin/responders"
+              className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 transition hover:bg-amber-100"
+            >
+              <span>
+                <span className="block text-xs font-bold text-slate-900">
+                  {isId ? "Aplikasi responder" : "Responder applications"}
+                </span>
+                <span className="mt-1 block text-[10px] text-slate-600">
+                  {isId ? "Menunggu verifikasi" : "Awaiting verification"}
+                </span>
+              </span>
+              <span className="rounded-lg bg-white px-2.5 py-1 font-display text-lg font-bold text-amber-800">
+                {pendingCount}
+              </span>
+            </Link>
+            <Link
+              href="#sos-abuse"
+              className="flex items-center justify-between gap-3 rounded-xl bg-red-50 p-3 transition hover:bg-red-100"
+            >
+              <span>
+                <span className="block text-xs font-bold text-slate-900">
+                  {isId ? "Tinjauan SOS" : "SOS safety review"}
+                </span>
+                <span className="mt-1 block text-[10px] text-slate-600">
+                  {isId ? "Laporan penyalahgunaan" : "Abuse reports"}
+                </span>
+              </span>
+              <span className="rounded-lg bg-white px-2.5 py-1 font-display text-lg font-bold text-red-800">
+                {openAbuseCount}
+              </span>
+            </Link>
+            <Link
+              href="/admin/safe-zones"
+              className="flex min-h-10 items-center justify-between rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              {isId ? "Usulan fasilitas bantuan" : "Support facility suggestions"}
+              <span aria-hidden="true">→</span>
+            </Link>
+          </section>
+
+          <section className="g-card space-y-3 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="g-eyebrow text-[9px] text-slate-500">
+                  {isId ? "JEJAK TERBARU" : "LATEST ACTIVITY"}
+                </p>
+                <h2 className="mt-1 font-display text-lg font-semibold text-slate-900">
+                  {isId ? "Aktivitas admin" : "Admin activity"}
+                </h2>
+              </div>
+              <Link href="#audit-log" className="text-[10px] font-bold text-indigo-700 hover:underline">
+                {isId ? "Semua" : "View all"}
+              </Link>
+            </div>
+            {logs.length === 0 ? (
+              <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+                {t.admin.auditEmpty}
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {logs.slice(0, 5).map((log) => (
+                  <li key={log.id} className="border-b border-slate-100 pb-3 last:border-0 last:pb-0">
+                    <p className="break-all font-mono text-[10px] font-bold text-slate-800">
+                      {log.action}
+                    </p>
+                    <p className="mt-1 truncate text-[10px] text-slate-500">
+                      {log.actor?.name ?? t.admin.systemActor} ·{" "}
+                      {new Date(log.createdAt).toLocaleString(isId ? "id-ID" : "en-US")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-indigo-100 bg-indigo-50/80 p-4">
+            <p className="text-xs font-bold text-indigo-950">
+              {isId ? "Operasi yang aman" : "Safety-first operations"}
+            </p>
+            <p className="mt-1.5 text-xs leading-5 text-indigo-900/80">
+              {isId
+                ? "Akses identitas, bukti, dan lokasi dibatasi sesuai peran dan setiap keputusan penting tercatat di audit."
+                : "Identity, evidence, and location access stays role-scoped; important decisions are recorded in the audit log."}
+            </p>
+          </section>
+        </aside>
+      </div>
     </PageTransition>
   );
 }

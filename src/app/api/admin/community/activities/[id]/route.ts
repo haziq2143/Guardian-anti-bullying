@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { canVerifyResponders, getSessionUserFromRequest } from "@/lib/auth";
+import { canManageCommunity, getSessionUserFromRequest } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
-import { GENERAL_COMMUNITY_SCOPE } from "@/lib/constants";
 import { updateCommunityActivitySchema } from "@/lib/community-activity-validation";
 import { prisma } from "@/lib/prisma";
 import { isSameOriginMutation } from "@/lib/security";
@@ -15,8 +14,8 @@ export async function PATCH(
   }
   const user = await getSessionUserFromRequest(req);
   if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  if (!canVerifyResponders(user.role)) {
-    return NextResponse.json({ error: "Administrator role required." }, { status: 403 });
+  if (!canManageCommunity(user.role)) {
+    return NextResponse.json({ error: "Community management access required." }, { status: 403 });
   }
 
   let body: unknown;
@@ -37,15 +36,17 @@ export async function PATCH(
   const { id } = await context.params;
   const existing = await prisma.preventionActivity.findUnique({
     where: { id },
-    select: { id: true, institutionScope: true },
+    select: { id: true, communityId: true },
   });
   if (!existing) return NextResponse.json({ error: "Activity not found." }, { status: 404 });
-  if (
-    user.role !== "SUPER_ADMIN" &&
-    existing.institutionScope !== user.institutionScope &&
-    existing.institutionScope !== GENERAL_COMMUNITY_SCOPE
-  ) {
-    return NextResponse.json({ error: "Activity not found." }, { status: 404 });
+  if (user.role === "COMMUNITY_LEADER") {
+    const community = await prisma.community.findUnique({
+      where: { leaderId: user.id },
+      select: { id: true },
+    });
+    if (!community || existing.communityId !== community.id) {
+      return NextResponse.json({ error: "Activity not found." }, { status: 404 });
+    }
   }
 
   const activity = await prisma.preventionActivity.update({
