@@ -257,7 +257,7 @@ export function PreferencesProvider({
         {/* Accessible Live Toast Container */}
         <div
           aria-live="polite"
-          className="pointer-events-none fixed right-4 bottom-20 z-50 flex w-full max-w-sm flex-col gap-2 sm:bottom-5"
+          className="pointer-events-none fixed right-4 bottom-36 z-50 flex w-full max-w-sm flex-col gap-2 sm:bottom-5"
         >
           <AnimatePresence>
             {toasts.map((toast) => (

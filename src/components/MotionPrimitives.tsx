@@ -1,11 +1,17 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, ViewTransition } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { usePreferences } from "./PreferencesProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
+/**
+ * Page-level route transition. Navigation happens inside a React Transition,
+ * so the native View Transition API animates the outgoing and incoming page
+ * snapshots. Browsers without support fall back to the CSS entrance class
+ * unless they support view transitions.
+ */
 export function PageTransition({
   children,
   className = "",
@@ -14,14 +20,9 @@ export function PageTransition({
   className?: string;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: EASE }}
-      className={className}
-    >
-      {children}
-    </motion.div>
+    <ViewTransition enter="page-in" exit="page-out" default="none">
+      <div className={`g-page-enter ${className}`}>{children}</div>
+    </ViewTransition>
   );
 }
 

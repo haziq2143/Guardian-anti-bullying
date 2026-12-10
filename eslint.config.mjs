@@ -7,11 +7,14 @@ export default defineConfig([
   ...nextTs,
   globalIgnores([
     ".next/**",
+    ".agents/**",
     "out/**",
     "build/**",
     "node_modules/**",
     "storage/**",
     "next-env.d.ts",
+    "playwright-report/**",
+    "test-results/**",
   ]),
   {
     rules: {

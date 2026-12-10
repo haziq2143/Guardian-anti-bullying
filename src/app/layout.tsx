@@ -5,6 +5,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { PreferencesProvider } from "@/components/PreferencesProvider";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { DiscreetSafetyControls } from "@/components/DiscreetSafetyControls";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -29,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={jakarta.variable}>
+    <html lang="en" className={jakarta.variable} data-scroll-behavior="smooth">
       <body className="flex min-h-screen flex-col bg-[#fff9f0] text-slate-900 antialiased">
         <a
           href="#main-content"
@@ -44,6 +45,7 @@ export default function RootLayout({
               {children}
             </main>
             <Footer />
+            <DiscreetSafetyControls />
           </PreferencesProvider>
         </AuthProvider>
       </body>

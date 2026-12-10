@@ -533,6 +533,7 @@ export default function SosPage() {
 
                   {activeSession.acceptedByResponderName && (
                     <motion.div
+                      role="status"
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
                       className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-bold text-teal-950"
@@ -545,7 +546,10 @@ export default function SosPage() {
                   )}
 
                   {activeSession.status === "UNANSWERED" && (
-                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950">
+                    <div
+                      role="status"
+                      className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950"
+                    >
                       {t.sos.unansweredBanner}
                     </div>
                   )}
