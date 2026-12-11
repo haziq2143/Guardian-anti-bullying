@@ -323,9 +323,26 @@ model IncidentReport {
 
   notes        CaseNote[]
   safetyReview VictimSafetyReview?
+  evidence     ReportEvidence[]
 
   @@index([reporterId])
   @@index([institutionScope, caseStatus])
+}
+
+model ReportEvidence {
+  id              String        @id @default(cuid())
+  reportId        String
+  report          IncidentReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  filename        String
+  storedName      String        @unique
+  mimeType        String
+  sizeBytes       Int
+  sha256          String
+  kind            String        @default("IMAGE") // IMAGE | DOCUMENT
+  receivedAt      DateTime      @default(now())
+  integrityStatus String        @default("VERIFIED_AT_RECEIPT")
+
+  @@index([reportId])
 }
 
 model VictimSafetyReview {

@@ -89,6 +89,16 @@ export async function GET(req: Request) {
       include: {
         reporter: { select: { id: true, name: true, email: true } },
         assignedHandler: { select: { id: true, name: true, role: true } },
+        evidence: {
+          orderBy: { receivedAt: "asc" },
+          select: {
+            id: true,
+            filename: true,
+            mimeType: true,
+            sizeBytes: true,
+            kind: true,
+          },
+        },
         safetyReview: {
           include: { reviewer: { select: { id: true, name: true, role: true } } },
         },
@@ -165,8 +175,15 @@ export async function GET(req: Request) {
     needsImmediateHelp: r.needsImmediateHelp,
     priority: r.priority,
     evidenceNote: r.evidenceNote,
-    hasEvidenceFile: Boolean(r.evidenceStoredName),
-    evidenceFilename: r.evidenceFilename,
+    hasEvidenceFile: r.evidence.length > 0,
+    evidenceCount: r.evidence.length,
+    evidenceFiles: r.evidence.map((e) => ({
+      id: e.id,
+      filename: e.filename,
+      mimeType: e.mimeType,
+      sizeBytes: e.sizeBytes,
+      kind: e.kind,
+    })),
     caseStatus: r.caseStatus,
     institutionScope: r.institutionScope,
     isSyntheticDemo: r.isSyntheticDemo,

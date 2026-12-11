@@ -191,7 +191,11 @@ export const ALLOWED_EVIDENCE_MIME = new Set([
   "image/webp",
   "application/pdf",
 ]);
-export const MAX_EVIDENCE_BYTES = 2 * 1024 * 1024; // 2 MB
+// Per-file hard cap enforced server-side. Images are compressed client-side
+// toward a smaller target before upload; PDFs cannot be compressed in-browser.
+export const MAX_EVIDENCE_BYTES = 3 * 1024 * 1024; // 3 MB per file
+export const MAX_EVIDENCE_TOTAL_BYTES = 10 * 1024 * 1024; // 10 MB per report
+export const MAX_EVIDENCE_FILES = 5;
 
 export const EMERGENCY_FALLBACK_CONTACTS = [
   { label: "National Emergency Hotline", number: "112", note: "Immediate physical danger or life-threatening emergency" },

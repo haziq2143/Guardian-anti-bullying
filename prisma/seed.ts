@@ -317,6 +317,34 @@ async function main() {
           institutionScope: "CAMPUS_MAIN",
           isSyntheticDemo: true,
           evidenceNote: "Synthetic sample for demonstration purposes",
+          evidence: {
+            create: [
+              {
+                filename: `screenshot-01.png`,
+                storedName: `demo-${r.trackingCode}-01.png`,
+                mimeType: "image/png",
+                sizeBytes: 274432,
+                sha256: "",
+                kind: "IMAGE",
+              },
+              {
+                filename: `screenshot-02.png`,
+                storedName: `demo-${r.trackingCode}-02.png`,
+                mimeType: "image/png",
+                sizeBytes: 331776,
+                sha256: "",
+                kind: "IMAGE",
+              },
+              {
+                filename: `chat-export.pdf`,
+                storedName: `demo-${r.trackingCode}-03.pdf`,
+                mimeType: "application/pdf",
+                sizeBytes: 786432,
+                sha256: "",
+                kind: "DOCUMENT",
+              },
+            ],
+          },
         },
       });
       await prisma.caseNote.create({

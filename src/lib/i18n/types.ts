@@ -431,6 +431,12 @@ export interface TranslationDict {
     locationPlaceholder: string;
     evidenceFileLabel: string;
     chooseFile: string;
+    evidenceChooseLabel: string;
+    evidenceCameraLabel: string;
+    evidenceCountSuffix: string;
+    evidenceLimitReached: string;
+    evidenceRemove: string;
+    evidenceFileTooLarge: string;
     evidenceNoteLabel: string;
     evidenceNotePlaceholder: string;
     sec3Title: string;

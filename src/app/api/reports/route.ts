@@ -8,6 +8,8 @@ import {
   ALLOWED_EVIDENCE_MIME,
   GENERAL_COMMUNITY_SCOPE,
   MAX_EVIDENCE_BYTES,
+  MAX_EVIDENCE_FILES,
+  MAX_EVIDENCE_TOTAL_BYTES,
 } from "@/lib/constants";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logAudit } from "@/lib/audit";
@@ -91,6 +93,16 @@ export async function GET(req: Request) {
       ...(paging.paginated ? { take: paging.limit + 1 } : {}),
       include: {
         assignedHandler: { select: { id: true, name: true } },
+        evidence: {
+          orderBy: { receivedAt: "asc" },
+          select: {
+            id: true,
+            filename: true,
+            mimeType: true,
+            sizeBytes: true,
+            kind: true,
+          },
+        },
         notes: {
           where: { noteType: { not: "INTERNAL_NOTE" } },
           orderBy: { createdAt: "desc" },
@@ -131,10 +143,15 @@ export async function GET(req: Request) {
     isOngoing: r.isOngoing,
     needsImmediateHelp: r.needsImmediateHelp,
     evidenceNote: r.evidenceNote,
-    hasEvidenceFile: Boolean(r.evidenceStoredName),
-    evidenceFilename: r.evidenceFilename,
-    evidenceMimeType: r.evidenceMimeType,
-    evidenceSizeBytes: r.evidenceSizeBytes,
+    hasEvidenceFile: r.evidence.length > 0,
+    evidenceCount: r.evidence.length,
+    evidenceFiles: r.evidence.map((e) => ({
+      id: e.id,
+      filename: e.filename,
+      mimeType: e.mimeType,
+      sizeBytes: e.sizeBytes,
+      kind: e.kind,
+    })),
     caseStatus: r.caseStatus,
     assignedHandler: r.assignedHandler,
     notes: r.notes,
@@ -170,7 +187,7 @@ export async function POST(req: Request) {
 
     const contentType = req.headers.get("content-type") ?? "";
     let rawPayload: Record<string, unknown> = {};
-    let uploadedFile: File | null = null;
+    let uploadedFiles: File[] = [];
 
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
@@ -194,10 +211,11 @@ export async function POST(req: Request) {
             form.get("acknowledgedPrivacyDisclosure") === "true",
         };
       }
-      const fileEntry = form.get("evidence");
-      if (fileEntry && fileEntry instanceof File && fileEntry.size > 0) {
-        uploadedFile = fileEntry;
-      }
+      uploadedFiles = form
+        .getAll("evidence")
+        .filter(
+          (entry): entry is File => entry instanceof File && entry.size > 0
+        );
     } else {
       rawPayload = (await req.json()) as Record<string, unknown>;
     }
@@ -216,14 +234,28 @@ export async function POST(req: Request) {
       );
     }
 
-    let evidenceFilename: string | null = null;
-    let evidenceStoredName: string | null = null;
-    let evidenceMimeType: string | null = null;
-    let evidenceSizeBytes: number | null = null;
-    let evidenceSha256: string | null = null;
-    let evidenceReceivedAt: Date | null = null;
+    type StoredEvidence = {
+      filename: string;
+      storedName: string;
+      mimeType: string;
+      sizeBytes: number;
+      sha256: string;
+      kind: string;
+    };
 
-    if (uploadedFile) {
+    // Validate everything before writing to storage so a rejected file never
+    // leaves an orphan on disk.
+    const validated: { file: File; buffer: Buffer; ext: string }[] = [];
+    let runningTotal = 0;
+
+    if (uploadedFiles.length > MAX_EVIDENCE_FILES) {
+      return NextResponse.json(
+        { error: `A report accepts at most ${MAX_EVIDENCE_FILES} evidence files.` },
+        { status: 400 }
+      );
+    }
+
+    for (const uploadedFile of uploadedFiles) {
       if (!ALLOWED_EVIDENCE_MIME.has(uploadedFile.type)) {
         return NextResponse.json(
           {
@@ -236,7 +268,9 @@ export async function POST(req: Request) {
 
       if (uploadedFile.size > MAX_EVIDENCE_BYTES) {
         return NextResponse.json(
-          { error: "Evidence file exceeds the 2 MB maximum upload limit." },
+          {
+            error: `Evidence file "${uploadedFile.name}" exceeds the ${Math.round(MAX_EVIDENCE_BYTES / (1024 * 1024))} MB per-file limit.`,
+          },
           { status: 400 }
         );
       }
@@ -252,20 +286,39 @@ export async function POST(req: Request) {
         );
       }
 
-      const ext = extensionForMime(uploadedFile.type);
-      const safeStoredName = newEvidenceStoredName(ext);
-      evidenceSha256 = crypto.createHash("sha256").update(fileBuffer).digest("hex");
-      evidenceReceivedAt = new Date();
+      runningTotal += uploadedFile.size;
+      if (runningTotal > MAX_EVIDENCE_TOTAL_BYTES) {
+        return NextResponse.json(
+          {
+            error: `Evidence files exceed the ${Math.round(MAX_EVIDENCE_TOTAL_BYTES / (1024 * 1024))} MB total limit per report.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      validated.push({
+        file: uploadedFile,
+        buffer: fileBuffer,
+        ext: extensionForMime(uploadedFile.type),
+      });
+    }
+
+    const storedEvidence: StoredEvidence[] = [];
+    for (const item of validated) {
+      const safeStoredName = newEvidenceStoredName(item.ext);
       await storeEvidence({
         storedName: safeStoredName,
-        bytes: fileBuffer,
-        mimeType: uploadedFile.type,
+        bytes: item.buffer,
+        mimeType: item.file.type,
       });
-
-      evidenceFilename = path.basename(uploadedFile.name).slice(0, 120);
-      evidenceStoredName = safeStoredName;
-      evidenceMimeType = uploadedFile.type;
-      evidenceSizeBytes = uploadedFile.size;
+      storedEvidence.push({
+        filename: path.basename(item.file.name).slice(0, 120),
+        storedName: safeStoredName,
+        mimeType: item.file.type,
+        sizeBytes: item.file.size,
+        sha256: crypto.createHash("sha256").update(item.buffer).digest("hex"),
+        kind: item.file.type.startsWith("image/") ? "IMAGE" : "DOCUMENT",
+      });
     }
 
     const trackingCode = `GRD-${new Date().getFullYear()}-${crypto
@@ -299,15 +352,6 @@ export async function POST(req: Request) {
         isOngoing: parsed.data.isOngoing,
         needsImmediateHelp: parsed.data.needsImmediateHelp,
         evidenceNote: parsed.data.evidenceNote ?? "",
-        evidenceFilename,
-        evidenceStoredName,
-        evidenceMimeType,
-        evidenceSizeBytes,
-        evidenceSha256,
-        evidenceReceivedAt,
-        evidenceProcessedAt: evidenceStoredName ? evidenceReceivedAt : null,
-        evidenceIntegrityStatus: evidenceSha256 ? "VERIFIED_AT_RECEIPT" : "NOT_APPLICABLE",
-        evidenceMetadataStripped: false,
         priority,
         anonymousAccessHash: anonymousAccessCode
           ? crypto.createHash("sha256").update(anonymousAccessCode).digest("hex")
@@ -317,6 +361,16 @@ export async function POST(req: Request) {
           ? GENERAL_COMMUNITY_SCOPE
           : user?.institutionScope ?? GENERAL_COMMUNITY_SCOPE,
         isSyntheticDemo: false,
+        evidence: {
+          create: storedEvidence.map((item) => ({
+            filename: item.filename,
+            storedName: item.storedName,
+            mimeType: item.mimeType,
+            sizeBytes: item.sizeBytes,
+            sha256: item.sha256,
+            kind: item.kind,
+          })),
+        },
       },
     });
 
@@ -340,8 +394,8 @@ export async function POST(req: Request) {
       metadata: {
         trackingCode: created.trackingCode,
         category: created.category,
-        hasEvidenceFile: Boolean(created.evidenceStoredName),
-        evidenceSha256,
+        evidenceCount: storedEvidence.length,
+        evidenceSha256: storedEvidence.map((item) => item.sha256),
         anonymousSubmission: isAnonymous,
         canManageCasesCaller: !isAnonymous && user ? canManageCases(user.role) : false,
       },
@@ -355,7 +409,7 @@ export async function POST(req: Request) {
           caseStatus: created.caseStatus,
           category: created.category,
           confidentialityMode: created.confidentialityMode,
-          hasEvidenceFile: Boolean(created.evidenceStoredName),
+          hasEvidenceFile: storedEvidence.length > 0,
           anonymousAccessCode,
           createdAt: created.createdAt,
         },

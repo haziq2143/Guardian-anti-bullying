@@ -24,7 +24,7 @@ Every account is an **Anggota GUARDIAN (GUARDIAN Member)**. Being a responder, p
 2. **Witness Mode — Safe Confidential & Anonymous Reporting (`/report`)**
    - Guided 4-step incident intake covering 7 categories (`PHYSICAL`, `VERBAL`, `PSYCHOLOGICAL`, `SOCIAL_EXCLUSION`, `CYBERBULLYING`, `SEXUAL_HARASSMENT`, `OTHER_SAFETY`), reporter relationship (`SELF`, `WITNESS`, `FAMILY`, `OTHER`), and distinguishing **Interpersonal Conflict** from **Repeated Bullying / Harassment**.
    - Supports `CONFIDENTIAL_IDENTIFIED`, `CONFIDENTIAL_MINIMAL` (minimized reporter identity in staff queue), and `ANONYMOUS` (no account link stored in report, case notes, or audit logs; status follow-up via a hashed one-time access code at `/api/reports/follow-up`).
-   - Optional evidence upload (`PNG`, `JPEG`, `WEBP`, `PDF`, <= 2 MB) verified via MIME + magic bytes, SHA-256 hashed at receipt, verified on every download, stored outside `public/` (local disk or private S3/R2), and downloadable only via authorized `/api/reports/[id]/evidence`.
+   - Optional evidence upload (`PNG`, `JPEG`, `WEBP`, `PDF`; up to 5 files, 3 MB each, 10 MB total per report; images auto-compressed client-side) verified via MIME + magic bytes, SHA-256 hashed at receipt, verified on every download, stored outside `public/` (local disk or private S3/R2), and downloadable only via authorized `/api/reports/[id]/evidence?evidenceId=<id>`.
 
 3. **Practical Support Center & Discreet Safety Controls (`/support`)**
    - Situation-filtered trauma-informed guides paired with direct emergency hotlines and clear non-replacement medical/legal disclaimers, plus global **Quick Exit** and **Hide Screen** (`Shift+Esc` / double-`Esc`) controls.

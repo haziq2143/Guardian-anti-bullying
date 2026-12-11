@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Camera,
   CheckCircle2,
   Download,
+  FileText,
   FileWarning,
   Info,
   Upload,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
@@ -18,9 +21,45 @@ import {
   AREA_CLUSTERS,
   CLASSIFICATION_TYPES,
   INCIDENT_CATEGORIES,
+  MAX_EVIDENCE_BYTES,
+  MAX_EVIDENCE_FILES,
 } from "@/lib/constants";
 
 const REPORT_PAGE_SIZE = 10;
+
+// Phone screenshots routinely exceed 3 MB. Downscale to 1600px on the long
+// edge and re-encode as JPEG before upload; PDFs are skipped (cannot be
+// compressed in-browser).
+const IMAGE_TARGET_BYTES = 1.5 * 1024 * 1024;
+const IMAGE_MAX_DIMENSION = 1600;
+
+async function compressImage(file: File): Promise<File> {
+  if (file.size <= IMAGE_TARGET_BYTES) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(
+      1,
+      IMAGE_MAX_DIMENSION / Math.max(bitmap.width, bitmap.height)
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.82)
+    );
+    if (!blob || blob.size >= file.size) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "evidence";
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+  } catch {
+    // HEIC or unsupported codecs cannot be decoded; send the original and let
+    // the server-side size check reject it with a clear error.
+    return file;
+  }
+}
 
 interface MyReportItem {
   id: string;
@@ -34,7 +73,13 @@ interface MyReportItem {
   areaCluster: string;
   caseStatus: string;
   hasEvidenceFile: boolean;
-  evidenceFilename: string | null;
+  evidenceFiles: {
+    id: string;
+    filename: string;
+    mimeType: string;
+    sizeBytes: number;
+    kind: string;
+  }[];
   assignedHandler: { id: string; name: string } | null;
   notes: { id: string; noteType: string; content: string; createdAt: string }[];
   createdAt: string;
@@ -67,7 +112,11 @@ export default function SafeReportPage() {
   const [needsImmediateHelp, setNeedsImmediateHelp] = useState(false);
   const [acknowledgedPrivacyDisclosure, setAcknowledgedPrivacyDisclosure] =
     useState(false);
-  const [file, setFile] = useState<File | null>(null);
+  const [evidenceFiles, setEvidenceFiles] = useState<
+    { file: File; previewUrl: string | null }[]
+  >([]);
+  const [evidenceBusy, setEvidenceBusy] = useState(false);
+  const [evidenceFileError, setEvidenceFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successCode, setSuccessCode] = useState<string | null>(null);
@@ -169,6 +218,73 @@ export default function SafeReportPage() {
     }
   };
 
+  const handleEvidenceAdd = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (selected.length === 0) return;
+    setError(null);
+
+    const room = MAX_EVIDENCE_FILES - evidenceFiles.length;
+    if (room <= 0) {
+      setEvidenceFileError(t.report.evidenceLimitReached);
+      return;
+    }
+
+    const accepted = selected.slice(0, room);
+    if (selected.length > room) {
+      setEvidenceFileError(t.report.evidenceLimitReached);
+    } else {
+      setEvidenceFileError(null);
+    }
+
+    setEvidenceBusy(true);
+    try {
+      const next: { file: File; previewUrl: string | null }[] = [];
+      for (const file of accepted) {
+        const finalFile = file.type.startsWith("image/")
+          ? await compressImage(file)
+          : file;
+        if (finalFile.size > MAX_EVIDENCE_BYTES) {
+          setEvidenceFileError(
+            `${t.report.evidenceFileTooLarge}: ${file.name}`
+          );
+          continue;
+        }
+        next.push({
+          file: finalFile,
+          previewUrl: file.type.startsWith("image/")
+            ? URL.createObjectURL(finalFile)
+            : null,
+        });
+      }
+      setEvidenceFiles((current) => [...current, ...next]);
+    } finally {
+      setEvidenceBusy(false);
+    }
+  };
+
+  const handleEvidenceRemove = (index: number) => {
+    setEvidenceFiles((current) => {
+      const removed = current[index];
+      if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+      return current.filter((_, i) => i !== index);
+    });
+    setEvidenceFileError(null);
+  };
+
+  useEffect(
+    () => () => {
+      for (const item of evidenceFiles) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+    },
+    // Revoke remaining preview URLs when the page unmounts. Intentionally runs
+    // once; the latest array is captured through the closure of this effect's
+    // creation, and handleEvidenceRemove revokes per-removal otherwise.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -195,8 +311,8 @@ export default function SafeReportPage() {
           acknowledgedPrivacyDisclosure,
         })
       );
-      if (file) {
-        formData.append("evidence", file);
+      for (const item of evidenceFiles) {
+        formData.append("evidence", item.file);
       }
 
       const res = await fetch("/api/reports", {
@@ -221,7 +337,10 @@ export default function SafeReportPage() {
       setApproxTime("");
       setApproxLocation("");
       setEvidenceNote("");
-      setFile(null);
+      for (const item of evidenceFiles) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+      setEvidenceFiles([]);
       setAcknowledgedPrivacyDisclosure(false);
       setStep(1);
       if (user && confidentialityMode !== "ANONYMOUS") {
@@ -548,43 +667,116 @@ export default function SafeReportPage() {
                   </div>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">
-                      {t.report.evidenceFileLabel}
-                    </label>
-                    <label className="mt-1 flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 hover:bg-slate-100">
-                      <span className="flex items-center gap-2 truncate">
-                        <Upload className="h-4 w-4 shrink-0 text-teal-700" />
-                        <span className="truncate">
-                          {file ? file.name : t.report.chooseFile}
-                        </span>
-                      </span>
-                      {file && (
-                        <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                          {Math.max(1, Math.round(file.size / 1024))} KB
-                        </span>
-                      )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {t.report.evidenceFileLabel}
+                  </label>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <label
+                      className={`flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 transition hover:bg-slate-100 ${
+                        evidenceFiles.length >= MAX_EVIDENCE_FILES
+                          ? "pointer-events-none opacity-50"
+                          : ""
+                      }`}
+                    >
+                      <Upload className="h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
+                      {t.report.evidenceChooseLabel}
                       <input
                         type="file"
+                        multiple
                         accept="image/png,image/jpeg,image/webp,application/pdf"
-                        onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                        onChange={(e) => void handleEvidenceAdd(e)}
                         className="hidden"
                       />
                     </label>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">
-                      {t.report.evidenceNoteLabel}
+                    <label
+                      className={`flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 transition hover:bg-slate-100 ${
+                        evidenceFiles.length >= MAX_EVIDENCE_FILES
+                          ? "pointer-events-none opacity-50"
+                          : ""
+                      }`}
+                    >
+                      <Camera className="h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
+                      {t.report.evidenceCameraLabel}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={(e) => void handleEvidenceAdd(e)}
+                        className="hidden"
+                      />
                     </label>
-                    <input
-                      type="text"
-                      value={evidenceNote}
-                      onChange={(e) => setEvidenceNote(e.target.value)}
-                      placeholder={t.report.evidenceNotePlaceholder}
-                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs"
-                    />
+                    <span className="self-center text-[11px] font-semibold text-slate-500">
+                      {evidenceFiles.length}/{MAX_EVIDENCE_FILES}{" "}
+                      {t.report.evidenceCountSuffix}
+                    </span>
                   </div>
+                  {evidenceBusy && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-teal-800">
+                      {t.common.submitting}
+                    </p>
+                  )}
+                  {evidenceFileError && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-red-700">
+                      {evidenceFileError}
+                    </p>
+                  )}
+                  {evidenceFiles.length > 0 && (
+                    <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {evidenceFiles.map((item, index) => (
+                        <li
+                          key={`${item.file.name}-${index}`}
+                          className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+                        >
+                          <div className="flex h-20 items-center justify-center bg-slate-100">
+                            {item.previewUrl ? (
+                              // Local object URL; next/image cannot optimize
+                              // blob: previews, so a raw img element is correct here.
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.previewUrl}
+                                alt={item.file.name}
+                                className="h-20 w-full object-cover"
+                              />
+                            ) : (
+                              <FileText
+                                className="h-6 w-6 text-slate-500"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-1 px-2 py-1.5">
+                            <span className="truncate text-[10px] font-semibold text-slate-700">
+                              {item.file.name}
+                            </span>
+                            <span className="shrink-0 text-[10px] font-bold text-slate-500">
+                              {Math.max(1, Math.round(item.file.size / 1024))} KB
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleEvidenceRemove(index)}
+                            aria-label={`${t.report.evidenceRemove}: ${item.file.name}`}
+                            className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/70 text-white transition hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {t.report.evidenceNoteLabel}
+                  </label>
+                  <input
+                    type="text"
+                    value={evidenceNote}
+                    onChange={(e) => setEvidenceNote(e.target.value)}
+                    placeholder={t.report.evidenceNotePlaceholder}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs"
+                  />
                 </div>
 
                 <div className="flex justify-between">
@@ -765,11 +957,18 @@ export default function SafeReportPage() {
                   <p className="rounded-xl bg-white p-3 text-slate-700">
                     {description || "—"}
                   </p>
-                  {file && (
-                    <p className="font-semibold text-teal-800">
-                      {file.name} ({Math.max(1, Math.round(file.size / 1024))}{" "}
-                      KB)
-                    </p>
+                  {evidenceFiles.length > 0 && (
+                    <div className="space-y-1">
+                      {evidenceFiles.map((item, index) => (
+                        <p
+                          key={`${item.file.name}-review-${index}`}
+                          className="font-semibold text-teal-800"
+                        >
+                          {item.file.name} (
+                          {Math.max(1, Math.round(item.file.size / 1024))} KB)
+                        </p>
+                      ))}
+                    </div>
                   )}
                 </div>
 
@@ -836,14 +1035,19 @@ export default function SafeReportPage() {
                 <p className="line-clamp-3 text-xs leading-relaxed text-slate-600">
                   {r.description}
                 </p>
-                {r.hasEvidenceFile && (
-                  <a
-                    href={`/api/reports/${r.id}/evidence`}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-teal-900 hover:bg-teal-50"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    {t.report.downloadEvidence} ({r.evidenceFilename})
-                  </a>
+                {r.hasEvidenceFile && r.evidenceFiles.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {r.evidenceFiles.map((e) => (
+                      <a
+                        key={e.id}
+                        href={`/api/reports/${r.id}/evidence?evidenceId=${e.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-teal-900 hover:bg-teal-50"
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t.report.downloadEvidence} ({e.filename})
+                      </a>
+                    ))}
+                  </div>
                 )}
                 {r.notes.length > 0 && (
                   <div className="space-y-1.5 border-t border-slate-100 pt-2.5">

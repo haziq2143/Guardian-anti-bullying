@@ -19,6 +19,16 @@ export async function GET(
     include: {
       reporter: { select: { id: true, name: true, email: true } },
       assignedHandler: { select: { id: true, name: true } },
+      evidence: {
+        orderBy: { receivedAt: "asc" },
+        select: {
+          id: true,
+          filename: true,
+          mimeType: true,
+          sizeBytes: true,
+          kind: true,
+        },
+      },
       notes: {
         orderBy: { createdAt: "desc" },
         include: {
@@ -65,10 +75,9 @@ export async function GET(
       isOngoing: report.isOngoing,
       needsImmediateHelp: report.needsImmediateHelp,
       evidenceNote: report.evidenceNote,
-      hasEvidenceFile: Boolean(report.evidenceStoredName),
-      evidenceFilename: report.evidenceFilename,
-      evidenceMimeType: report.evidenceMimeType,
-      evidenceSizeBytes: report.evidenceSizeBytes,
+      hasEvidenceFile: report.evidence.length > 0,
+      evidenceCount: report.evidence.length,
+      evidenceFiles: report.evidence,
       caseStatus: report.caseStatus,
       assignedHandler: report.assignedHandler,
       reporter:

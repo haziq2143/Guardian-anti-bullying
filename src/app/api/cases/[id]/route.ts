@@ -34,6 +34,16 @@ export async function GET(
     include: {
       reporter: { select: { id: true, name: true, email: true } },
       assignedHandler: { select: { id: true, name: true, role: true } },
+      evidence: {
+        orderBy: { receivedAt: "asc" },
+        select: {
+          id: true,
+          filename: true,
+          mimeType: true,
+          sizeBytes: true,
+          kind: true,
+        },
+      },
       notes: {
         orderBy: { createdAt: "desc" },
         include: { author: { select: { id: true, name: true, role: true } } },
@@ -65,7 +75,9 @@ export async function GET(
     caseItem: {
       ...report,
       evidenceStoredName: undefined,
-      hasEvidenceFile: Boolean(report.evidenceStoredName),
+      hasEvidenceFile: report.evidence.length > 0,
+      evidenceCount: report.evidence.length,
+      evidenceFiles: report.evidence,
       reporter:
         report.confidentialityMode === "CONFIDENTIAL_MINIMAL"
           ? { id: "REDACTED", name: "Confidential Reporter (Minimized)", email: null }

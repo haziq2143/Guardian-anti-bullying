@@ -1251,25 +1251,34 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
     const pngBytes = Buffer.from([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
     ]);
+    const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const pdfBytes = Buffer.from("%PDF-1.4 demo chronology");
+    const basePayload = {
+      category: "CYBERBULLYING",
+      classificationType: "REPEATED_BULLYING",
+      description:
+        "Repeated targeted insults in cohort LMS forum after lab evaluations.",
+      approxTime: "Evening 20:00",
+      approxLocation: "Online LMS Thread",
+      areaCluster: "Online Class / LMS Forum",
+      confidentialityMode: "CONFIDENTIAL_MINIMAL",
+      isOngoing: true,
+      acknowledgedPrivacyDisclosure: true,
+    };
+
     const form = new FormData();
-    form.append(
-      "payload",
-      JSON.stringify({
-        category: "CYBERBULLYING",
-        classificationType: "REPEATED_BULLYING",
-        description:
-          "Repeated targeted insults in cohort LMS forum after lab evaluations.",
-        approxTime: "Evening 20:00",
-        approxLocation: "Online LMS Thread",
-        areaCluster: "Online Class / LMS Forum",
-        confidentialityMode: "CONFIDENTIAL_MINIMAL",
-        isOngoing: true,
-        acknowledgedPrivacyDisclosure: true,
-      })
-    );
+    form.append("payload", JSON.stringify(basePayload));
     form.append(
       "evidence",
       new File([pngBytes], "chat_proof.png", { type: "image/png" })
+    );
+    form.append(
+      "evidence",
+      new File([jpegBytes], "chat_proof_2.jpg", { type: "image/jpeg" })
+    );
+    form.append(
+      "evidence",
+      new File([pdfBytes], "chronology.pdf", { type: "application/pdf" })
     );
 
     const upload = await reportsPost(
@@ -1289,18 +1298,62 @@ describe("GUARDIAN unified membership, responder capability & geo dispatch", () 
 
     const dbRep = await prisma.incidentReport.findUniqueOrThrow({
       where: { id: reportId },
+      include: { evidence: true },
     });
-    const storedPath = path.resolve(
-      process.cwd(),
-      "storage",
-      "evidence",
-      dbRep.evidenceStoredName!
+    expect(dbRep.evidence).toHaveLength(3);
+    expect(dbRep.evidence.map((e) => e.kind)).toEqual([
+      "IMAGE",
+      "IMAGE",
+      "DOCUMENT",
+    ]);
+    for (const item of dbRep.evidence) {
+      const storedPath = path.resolve(
+        process.cwd(),
+        "storage",
+        "evidence",
+        item.storedName
+      );
+      createdEvidencePaths.push(storedPath);
+      expect(storedPath).not.toContain(path.join("public", ""));
+      expect(item.sha256).toMatch(/^[a-f0-9]{64}$/);
+    }
+    const storedFirst = await fs.stat(
+      path.resolve(process.cwd(), "storage", "evidence", dbRep.evidence[0].storedName)
     );
-    createdEvidencePaths.push(storedPath);
-    expect(storedPath).not.toContain(path.join("public", ""));
-    expect((await fs.stat(storedPath)).size).toBe(pngBytes.length);
-    expect(dbRep.evidenceSha256).toMatch(/^[a-f0-9]{64}$/);
-    expect(dbRep.evidenceReceivedAt).toBeInstanceOf(Date);
+    expect(storedFirst.size).toBe(pngBytes.length);
+
+    // More than the maximum number of evidence files is rejected.
+    const tooMany = new FormData();
+    tooMany.append("payload", JSON.stringify(basePayload));
+    for (let i = 0; i < 6; i += 1) {
+      tooMany.append(
+        "evidence",
+        new File([pngBytes], `shot-${i}.png`, { type: "image/png" })
+      );
+    }
+    const tooManyUpload = await reportsPost(
+      new Request("http://localhost/api/reports", {
+        method: "POST",
+        headers: { cookie: userCookie },
+        body: tooMany,
+      })
+    );
+    expect(tooManyUpload.status).toBe(400);
+
+    // A requested evidenceId must belong to the same report.
+    const otherUserEvidence = await prisma.reportEvidence.findFirstOrThrow({
+      where: { reportId: { not: reportId } },
+    });
+    const crossEvidence = await reportEvidenceGet(
+      jsonReq(
+        `http://localhost/api/reports/${reportId}/evidence?evidenceId=${otherUserEvidence.id}`,
+        "GET",
+        undefined,
+        userCookie
+      ),
+      { params: Promise.resolve({ id: reportId }) }
+    );
+    expect(crossEvidence.status).toBe(404);
 
     // Unsupported file type rejected.
     const badForm = new FormData();

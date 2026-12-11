@@ -34,7 +34,13 @@ interface CaseItem {
   needsImmediateHelp: boolean;
   priority: string;
   hasEvidenceFile: boolean;
-  evidenceFilename: string | null;
+  evidenceFiles: {
+    id: string;
+    filename: string;
+    mimeType: string;
+    sizeBytes: number;
+    kind: string;
+  }[];
   caseStatus: string;
   isSyntheticDemo: boolean;
   assignedHandlerId: string | null;
@@ -703,14 +709,19 @@ export default function CaseManagementWorkspace({
                       : ""}
                   </p>
                 </div>
-                {selectedCase.hasEvidenceFile && (
-                  <a
-                    href={`/api/reports/${selectedCase.id}/evidence`}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-50"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    {selectedCase.evidenceFilename ?? t.cases.downloadEvidence}
-                  </a>
+                {selectedCase.hasEvidenceFile && selectedCase.evidenceFiles.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedCase.evidenceFiles.map((e) => (
+                      <a
+                        key={e.id}
+                        href={`/api/reports/${selectedCase.id}/evidence?evidenceId=${e.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-50"
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t.cases.downloadEvidence} ({e.filename})
+                      </a>
+                    ))}
+                  </div>
                 )}
               </div>
 
