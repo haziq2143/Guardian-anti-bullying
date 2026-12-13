@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Users,
+  WifiOff,
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -116,6 +117,7 @@ export default function SosPage() {
   const [abuseTargetId, setAbuseTargetId] = useState<string | null>(null);
   const [abuseReason, setAbuseReason] = useState("");
   const [sseConnected, setSseConnected] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
   const gpsRequestIdRef = useRef(0);
   const lastAcceptedIdRef = useRef<string | null>(null);
   const lastLivePushAtRef = useRef(0);
@@ -158,6 +160,19 @@ export default function SosPage() {
   useEffect(() => {
     void fetchSessions();
   }, [fetchSessions]);
+
+  // Monitor browser connectivity so offline users immediately get cellular emergency fallback
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncOnlineState = () => setIsOffline(!window.navigator.onLine);
+    syncOnlineState();
+    window.addEventListener("online", syncOnlineState);
+    window.addEventListener("offline", syncOnlineState);
+    return () => {
+      window.removeEventListener("online", syncOnlineState);
+      window.removeEventListener("offline", syncOnlineState);
+    };
+  }, []);
 
   // Handle PWA Quick SOS shortcut (/sos?trigger=quick)
   useEffect(() => {
@@ -574,6 +589,52 @@ export default function SosPage() {
           </div>
         </div>
       </div>
+
+      {isOffline && (
+        <div
+          role="alert"
+          className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950 shadow-sm sm:p-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" />
+              <div>
+                <p className="text-sm font-bold text-amber-950">
+                  {locale === "id"
+                    ? "Koneksi internet terputus (Mode Offline)"
+                    : "Internet connection lost (Offline Mode)"}
+                </p>
+                <p className="mt-1 max-w-2xl">
+                  {locale === "id"
+                    ? "Pengiriman SOS online membutuhkan data atau Wi-Fi, namun panggilan seluler darurat tetap bisa dilakukan tanpa kuota. Jika Timer Check-In keselamatan sudah aktif sebelumnya, server tetap memicu SOS otomatis bila melewati batas waktu."
+                    : "Online SOS dispatch requires mobile data or Wi-Fi, but cellular emergency calls still work without data. If a Safety Check-In timer is already running, the server will still escalate automatically when overdue."}
+                </p>
+              </div>
+            </div>
+            <a
+              href="/offline-emergency.html"
+              className="inline-flex min-h-10 items-center rounded-xl border border-amber-400 bg-white px-3.5 py-2 text-xs font-bold text-amber-950 hover:bg-amber-100"
+            >
+              {locale === "id" ? "Buka Halaman Darurat Offline" : "Open Offline Emergency Page"}
+            </a>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {t.support.contacts.map((c) => {
+              const telNumber = c.number.split("/")[0].trim();
+              return (
+                <a
+                  key={`offline-${c.number}`}
+                  href={`tel:${telNumber}`}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700"
+                >
+                  <PhoneCall className="h-3.5 w-3.5" />
+                  {c.label}: {c.number}
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {!user ? (
         <div className="g-card p-8 text-center">

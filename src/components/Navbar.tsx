@@ -49,6 +49,11 @@ export function Navbar() {
     { href: "/safe-zone", label: t.nav.safeZone, icon: MapPin },
     { href: "/recovery", label: t.nav.recovery, icon: Heart },
     { href: "/community", label: t.nav.community, icon: Users },
+    {
+      href: "/safeguarding",
+      label: locale === "id" ? "Protokol Perlindungan" : "Safeguarding",
+      icon: ShieldCheck,
+    },
   ];
 
   const primaryWorkspaceLink =

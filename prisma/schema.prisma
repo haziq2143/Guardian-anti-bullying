@@ -43,6 +43,8 @@ model User {
   safetyReviews                 VictimSafetyReview[]
   safeZoneSubmissions           SafeZoneLocation[]               @relation("SafeZoneSubmitter")
   safeZoneVerifications         SafeZoneLocation[]               @relation("SafeZoneVerifier")
+  safeZoneIssueReports          SafeZoneIssueReport[]            @relation("SafeZoneIssueReporter")
+  safeZoneIssueReviews          SafeZoneIssueReport[]            @relation("SafeZoneIssueReviewer")
   volunteerApplication          PreventionVolunteerApplication?
   volunteerReviews              PreventionVolunteerApplication[] @relation("VolunteerReviewer")
   communityActivitiesCreated    PreventionActivity[]             @relation("PreventionActivityCreator")
@@ -365,7 +367,30 @@ model SafeZoneLocation {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
+  issueReports   SafeZoneIssueReport[]
+
   @@index([status, category])
+}
+
+model SafeZoneIssueReport {
+  id                  String           @id @default(cuid())
+  locationId          String
+  location            SafeZoneLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  reason              String           // CLOSED_PERMANENTLY | PHONE_INACTIVE | ADDRESS_CHANGED | SERVICE_UNAVAILABLE | WRONG_HOURS | OTHER
+  details             String
+  suggestedCorrection String           @default("")
+  status              String           @default("OPEN") // OPEN | RESOLVED | DISMISSED
+  reportedById        String?
+  reportedBy          User?            @relation("SafeZoneIssueReporter", fields: [reportedById], references: [id], onDelete: SetNull)
+  reviewedById        String?
+  reviewedBy          User?            @relation("SafeZoneIssueReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewNote          String           @default("")
+  reviewedAt          DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([locationId, status])
+  @@index([status, createdAt])
 }
 
 model PreventionVolunteerApplication {

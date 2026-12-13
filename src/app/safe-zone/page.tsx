@@ -1,8 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, MapPin, PhoneCall, ShieldAlert, BadgeCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  BadgeCheck,
+  Clock,
+  ExternalLink,
+  Flag,
+  MapPin,
+  PhoneCall,
+  ShieldAlert,
+  WifiOff,
+  X,
+} from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { PageTransition } from "@/components/MotionPrimitives";
@@ -15,6 +26,14 @@ type SafeZoneCategory =
   | "TRUSTED_FACILITY"
   | "OTHER";
 
+type SafeZoneIssueReason =
+  | "CLOSED_PERMANENTLY"
+  | "PHONE_INACTIVE"
+  | "ADDRESS_CHANGED"
+  | "SERVICE_UNAVAILABLE"
+  | "WRONG_HOURS"
+  | "OTHER";
+
 interface SafeZoneLocation {
   id: string;
   name: string;
@@ -25,7 +44,16 @@ interface SafeZoneLocation {
   sourceName: string;
   sourceUrl: string;
   lastVerifiedAt: string | null;
+  openIssueCount?: number;
+  availabilityStatus?: "VERIFIED" | "UNDER_REVIEW";
 }
+
+interface SafeZoneCachePayload {
+  updatedAt: string;
+  locations: SafeZoneLocation[];
+}
+
+const SAFE_ZONE_CACHE_KEY = "guardian:safe-zone-cache:v1";
 
 const placeTypes = [
   { value: "hospital", en: "Hospital or clinic", id: "Rumah sakit atau klinik" },
@@ -44,6 +72,106 @@ const facilityCategories: { value: SafeZoneCategory; en: string; id: string }[] 
   { value: "OTHER", en: "Other", id: "Lainnya" },
 ];
 
+const issueReasons: { value: SafeZoneIssueReason; en: string; id: string }[] = [
+  {
+    value: "CLOSED_PERMANENTLY",
+    id: "Fasilitas sudah tutup / tidak beroperasi",
+    en: "Facility closed or no longer operating",
+  },
+  {
+    value: "PHONE_INACTIVE",
+    id: "Nomor kontak tidak aktif / salah",
+    en: "Phone number inactive or incorrect",
+  },
+  {
+    value: "ADDRESS_CHANGED",
+    id: "Alamat atau lokasi sudah pindah",
+    en: "Address or location has moved",
+  },
+  {
+    value: "SERVICE_UNAVAILABLE",
+    id: "Tidak lagi menerima jenis kasus ini",
+    en: "No longer accepts this type of case",
+  },
+  {
+    value: "WRONG_HOURS",
+    id: "Jam operasional tidak sesuai",
+    en: "Operating hours are inaccurate",
+  },
+  {
+    value: "OTHER",
+    id: "Informasi lain perlu diperbaiki",
+    en: "Other inaccurate information",
+  },
+];
+
+function extractTelHref(rawPhone: string): string | null {
+  const cleaned = rawPhone.split(/[\/,;]/)[0]?.replace(/[^\d+]/g, "") ?? "";
+  return cleaned.length >= 3 ? `tel:${cleaned}` : null;
+}
+
+function toSafeHttpUrl(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeCachedLocations(raw: unknown): SafeZoneLocation[] {
+  if (!Array.isArray(raw)) return [];
+  const validCategories = new Set<SafeZoneCategory>([
+    "SECURITY_POST",
+    "HEALTHCARE",
+    "PROTECTION_SERVICE",
+    "SOCIAL_SERVICE",
+    "TRUSTED_FACILITY",
+    "OTHER",
+  ]);
+  return raw.flatMap((item): SafeZoneLocation[] => {
+    if (!item || typeof item !== "object") return [];
+    const rec = item as Record<string, unknown>;
+    if (
+      typeof rec.id !== "string" ||
+      !rec.id ||
+      typeof rec.name !== "string" ||
+      !rec.name ||
+      typeof rec.address !== "string" ||
+      typeof rec.sourceName !== "string" ||
+      typeof rec.category !== "string" ||
+      !validCategories.has(rec.category as SafeZoneCategory)
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: rec.id,
+        name: rec.name,
+        category: rec.category as SafeZoneCategory,
+        address: rec.address,
+        phone: typeof rec.phone === "string" ? rec.phone : "",
+        operatingHours:
+          typeof rec.operatingHours === "string" ? rec.operatingHours : "",
+        sourceName: rec.sourceName,
+        sourceUrl: toSafeHttpUrl(rec.sourceUrl) ?? "",
+        lastVerifiedAt:
+          typeof rec.lastVerifiedAt === "string" ? rec.lastVerifiedAt : null,
+        openIssueCount:
+          typeof rec.openIssueCount === "number" ? rec.openIssueCount : 0,
+        availabilityStatus:
+          rec.availabilityStatus === "UNDER_REVIEW"
+            ? "UNDER_REVIEW"
+            : "VERIFIED",
+      },
+    ];
+  });
+}
+
 export default function SafeZonePage() {
   const { user } = useAuth();
   const { t, locale } = usePreferences();
@@ -53,6 +181,8 @@ export default function SafeZonePage() {
   const [locations, setLocations] = useState<SafeZoneLocation[]>([]);
   const [directoryError, setDirectoryError] = useState("");
   const [directoryLoading, setDirectoryLoading] = useState(true);
+  const [usingOfflineCache, setUsingOfflineCache] = useState(false);
+  const [cacheUpdatedAt, setCacheUpdatedAt] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState({
     name: "",
     category: "HEALTHCARE" as SafeZoneCategory,
@@ -67,11 +197,25 @@ export default function SafeZonePage() {
   const [submitting, setSubmitting] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<"ALL" | SafeZoneCategory>("ALL");
   const [areaFilter, setAreaFilter] = useState("");
+
+  // Native <dialog> state for reporting inaccurate facility info
+  const issueDialogRef = useRef<HTMLDialogElement | null>(null);
+  const pressedOutsideRef = useRef(false);
+  const [reportingLocation, setReportingLocation] = useState<SafeZoneLocation | null>(null);
+  const [issueForm, setIssueForm] = useState({
+    reason: "CLOSED_PERMANENTLY" as SafeZoneIssueReason,
+    details: "",
+    suggestedCorrection: "",
+  });
+  const [issueError, setIssueError] = useState("");
+  const [issueSubmitting, setIssueSubmitting] = useState(false);
+  const [issueFeedback, setIssueFeedback] = useState("");
+
   const copy = locale === "id"
     ? {
         eyebrow: "Tempat bantuan",
         title: "Cari layanan terdekat",
-        subtitle: "Gunakan lokasi yang kamu pilih untuk mencari fasilitas bantuan melalui layanan peta eksternal.",
+        subtitle: "Gunakan direktori terverifikasi GUARDIAN atau lokasi pilihanmu untuk mencari fasilitas bantuan melalui peta eksternal.",
         typeLabel: "Jenis layanan",
         areaLabel: "Kota atau area",
         areaPlaceholder: "Contoh: Bandung, Jawa Barat",
@@ -81,20 +225,38 @@ export default function SafeZonePage() {
         notRoute: "Peta tidak menjamin rute aman. Pilih rute dan tempat yang terasa aman untuk situasimu.",
         hotlines: "Butuh bantuan segera?",
         hotlineHelp: "Jika ada bahaya langsung, hubungi layanan darurat resmi. Kamu tidak perlu menggunakan fitur pencarian ini dahulu.",
-        inputError: "Masukkan kota atau area terlebih dahulu.",
         noVerified: "Belum ada fasilitas GUARDIAN terverifikasi yang cocok. Hasil eksternal di bawah tidak dianggap terverifikasi.",
         localFound: "Fasilitas terverifikasi yang cocok tercantum di direktori di atas.",
         directoryLoading: "Memuat direktori fasilitas terverifikasi...",
         support: "Buka Pusat Dukungan",
+        safeguarding: "Baca Protokol Perlindungan",
         directoryTitle: "Direktori terverifikasi GUARDIAN",
         directoryDesc: "Hanya fasilitas yang telah ditinjau tim GUARDIAN yang tercantum di sini. Tetap hubungi fasilitas untuk memastikan layanan dan jam operasional.",
         directoryEmpty: "Belum ada fasilitas terverifikasi yang cocok dengan pencarian ini.",
         allCategories: "Semua kategori",
         filterArea: "Filter kota atau area",
         verifiedOn: "Diverifikasi",
+        underReviewBadge: "Info sedang ditinjau ulang",
         source: "Sumber verifikasi",
         hours: "Jam layanan",
         phone: "Telepon",
+        notAvailable: "Belum tersedia",
+        callNow: "Hubungi",
+        reportIssueBtn: "Laporkan info salah",
+        reportIssueDialogTitle: "Laporkan informasi fasilitas yang tidak akurat",
+        reportIssueDialogDesc: "Laporanmu membantu tim GUARDIAN menandai lokasi yang sudah tutup, nomor tidak aktif, atau pindah alamat agar tidak menyesatkan pengguna lain.",
+        issueReasonLabel: "Jenis masalah informasi",
+        issueDetailsLabel: "Jelaskan kondisi terbaru yang kamu ketahui",
+        issueDetailsHint: "Minimal 8 karakter. Hindari mencantumkan data pribadi korban.",
+        issueCorrectionLabel: "Saran perbaikan atau sumber baru (opsional)",
+        issueSubmitBtn: "Kirim laporan informasi",
+        issueCloseBtn: "Batal",
+        issueSignInPrompt: "Masuk terlebih dahulu untuk mengirim laporan informasi fasilitas.",
+        issueSubmitError: "Laporan informasi tidak dapat dikirim. Coba lagi.",
+        issueSubmitSuccess: "Terima kasih. Laporanmu masuk antrean tinjauan admin dan fasilitas ditandai sedang ditinjau ulang.",
+        offlineCacheTitle: "Menampilkan salinan direktori offline",
+        offlineCacheBody: "Koneksi ke server sedang terputus. Daftar fasilitas terverifikasi di bawah berasal dari penyimpanan lokal perangkatmu.",
+        lastUpdatedLabel: "Terakhir diperbarui",
         suggestTitle: "Usulkan fasilitas untuk diverifikasi",
         suggestDesc: "Usulan ditinjau admin sebelum muncul di direktori. Sertakan sumber resmi atau tepercaya yang mendukung informasinya.",
         nameLabel: "Nama fasilitas",
@@ -108,13 +270,13 @@ export default function SafeZonePage() {
         signInToSuggest: "Masuk untuk mengusulkan fasilitas.",
         pendingNotice: "Usulan masuk antrean dan belum dianggap terverifikasi.",
         submitError: "Usulan tidak dapat dikirim. Coba lagi.",
-        loadError: "Direktori belum dapat dimuat. Coba muat ulang halaman.",
+        loadError: "Direktori belum dapat dimuat dan belum ada salinan offline tersimpan. Coba muat ulang halaman.",
         adminReview: "Tinjau usulan fasilitas",
       }
     : {
         eyebrow: "Find assistance",
         title: "Find nearby services",
-        subtitle: "Choose an area to search for support facilities using an external map service.",
+        subtitle: "Use the GUARDIAN-verified directory or choose an area to search for support facilities via an external map service.",
         typeLabel: "Service type",
         areaLabel: "City or area",
         areaPlaceholder: "For example: Bandung, West Java",
@@ -124,20 +286,38 @@ export default function SafeZonePage() {
         notRoute: "Maps do not guarantee a safe route. Choose a route and destination that feel safe for your situation.",
         hotlines: "Need urgent help?",
         hotlineHelp: "If you are in immediate danger, contact official emergency services. You do not need to use this search first.",
-        inputError: "Enter a city or area first.",
         noVerified: "No GUARDIAN-verified facilities match this search. External results below are not considered verified.",
         localFound: "Matching verified facilities are listed in the directory above.",
         directoryLoading: "Loading the verified facility directory...",
         support: "Open Support Center",
+        safeguarding: "Read Safeguarding Protocol",
         directoryTitle: "GUARDIAN-verified directory",
         directoryDesc: "Only facilities reviewed by the GUARDIAN team appear here. Contact a facility to confirm services and operating hours.",
         directoryEmpty: "No verified facilities match this search yet.",
         allCategories: "All categories",
         filterArea: "Filter by city or area",
         verifiedOn: "Verified",
+        underReviewBadge: "Under re-verification",
         source: "Verification source",
         hours: "Operating hours",
         phone: "Phone",
+        notAvailable: "Not available",
+        callNow: "Call",
+        reportIssueBtn: "Report inaccurate info",
+        reportIssueDialogTitle: "Report inaccurate facility information",
+        reportIssueDialogDesc: "Your flag helps the GUARDIAN team mark closed facilities, inactive phone numbers, or moved addresses so others are not misled.",
+        issueReasonLabel: "What information is inaccurate?",
+        issueDetailsLabel: "Describe what changed or what you observed",
+        issueDetailsHint: "At least 8 characters. Do not include personal victim data.",
+        issueCorrectionLabel: "Suggested correction or updated source (optional)",
+        issueSubmitBtn: "Submit inaccuracy report",
+        issueCloseBtn: "Cancel",
+        issueSignInPrompt: "Sign in first to submit a facility inaccuracy report.",
+        issueSubmitError: "Could not submit the inaccuracy report. Please try again.",
+        issueSubmitSuccess: "Thank you. Your report is queued for admin review and this facility is marked as under re-verification.",
+        offlineCacheTitle: "Showing cached offline directory",
+        offlineCacheBody: "Unable to reach the server right now. The verified facilities below are loaded from your device's latest local snapshot.",
+        lastUpdatedLabel: "Last updated",
         suggestTitle: "Suggest a facility for verification",
         suggestDesc: "An administrator reviews suggestions before they appear in the directory. Include an official or trusted source supporting the information.",
         nameLabel: "Facility name",
@@ -151,20 +331,72 @@ export default function SafeZonePage() {
         signInToSuggest: "Sign in to suggest a facility.",
         pendingNotice: "Your suggestion is queued and is not considered verified.",
         submitError: "Could not submit the suggestion. Please try again.",
-        loadError: "The directory could not be loaded. Try refreshing the page.",
+        loadError: "The directory could not be loaded and no offline cache is saved yet. Try refreshing the page.",
         adminReview: "Review facility suggestions",
       };
 
   useEffect(() => {
-    fetch("/api/safe-zones")
+    let active = true;
+    fetch("/api/safe-zones", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error(copy.loadError);
         const payload = (await response.json()) as { locations: SafeZoneLocation[] };
-        setLocations(payload.locations);
+        if (!active) return;
+        const normalized = sanitizeCachedLocations(payload.locations);
+        setLocations(normalized);
+        setUsingOfflineCache(false);
+        const updatedAt = new Date().toISOString();
+        setCacheUpdatedAt(updatedAt);
+        try {
+          const snapshot: SafeZoneCachePayload = {
+            updatedAt,
+            locations: normalized,
+          };
+          window.localStorage.setItem(SAFE_ZONE_CACHE_KEY, JSON.stringify(snapshot));
+        } catch {
+          // Ignore storage quota or private browsing errors
+        }
       })
-      .catch(() => setDirectoryError(copy.loadError))
-      .finally(() => setDirectoryLoading(false));
+      .catch(() => {
+        if (!active) return;
+        try {
+          const raw = window.localStorage.getItem(SAFE_ZONE_CACHE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as Partial<SafeZoneCachePayload>;
+            if (Array.isArray(parsed.locations)) {
+              const sanitized = sanitizeCachedLocations(parsed.locations);
+              setLocations(sanitized);
+              setUsingOfflineCache(true);
+              setCacheUpdatedAt(
+                typeof parsed.updatedAt === "string" ? parsed.updatedAt : null
+              );
+              setDirectoryError("");
+              return;
+            }
+          }
+        } catch {
+          // Ignore malformed local cache
+        }
+        setDirectoryError(copy.loadError);
+      })
+      .finally(() => {
+        if (active) setDirectoryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [copy.loadError]);
+
+  useEffect(() => {
+    const dialog = issueDialogRef.current;
+    if (!dialog) return;
+    if (reportingLocation && !dialog.open) {
+      dialog.showModal();
+    } else if (!reportingLocation && dialog.open) {
+      dialog.close();
+    }
+  }, [reportingLocation]);
 
   const visibleLocations = useMemo(() => {
     const query = areaFilter.trim().toLocaleLowerCase();
@@ -184,6 +416,122 @@ export default function SafeZonePage() {
     event.preventDefault();
     setAreaFilter(area.trim());
     setSearched(Boolean(area.trim()));
+  };
+
+  const openIssueDialog = (location: SafeZoneLocation) => {
+    setIssueError("");
+    setIssueFeedback("");
+    setIssueForm({
+      reason: "CLOSED_PERMANENTLY",
+      details: "",
+      suggestedCorrection: "",
+    });
+    setReportingLocation(location);
+  };
+
+  const closeIssueDialog = () => {
+    const dialog = issueDialogRef.current;
+    if (dialog) {
+      dialog.returnValue = "";
+      if (dialog.open) {
+        dialog.close();
+      }
+    }
+    setReportingLocation(null);
+  };
+
+  const isOutsideDialogRect = (
+    event: React.PointerEvent<HTMLDialogElement>,
+    dialog: HTMLDialogElement
+  ) => {
+    const rect = dialog.getBoundingClientRect();
+    return (
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    );
+  };
+
+  const handleDialogPointerDown = (event: React.PointerEvent<HTMLDialogElement>) => {
+    if ("closedBy" in HTMLDialogElement.prototype) return;
+    pressedOutsideRef.current = isOutsideDialogRect(event, event.currentTarget);
+  };
+
+  const handleDialogPointerUp = (event: React.PointerEvent<HTMLDialogElement>) => {
+    if ("closedBy" in HTMLDialogElement.prototype) return;
+    const shouldClose =
+      pressedOutsideRef.current &&
+      isOutsideDialogRect(event, event.currentTarget);
+    pressedOutsideRef.current = false;
+    if (shouldClose) {
+      closeIssueDialog();
+    }
+  };
+
+  const submitIssueReport = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!reportingLocation) return;
+    if (issueForm.details.trim().length < 8) {
+      setIssueError(
+        locale === "id"
+          ? "Mohon jelaskan detail kondisi minimal 8 karakter yang bermakna."
+          : "Please enter at least 8 non-whitespace characters describing the issue."
+      );
+      return;
+    }
+    setIssueError("");
+    setIssueSubmitting(true);
+    try {
+      const response = await fetch(
+        `/api/safe-zones/${reportingLocation.id}/report-issue`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(issueForm),
+        }
+      );
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!response.ok) {
+        setIssueError(
+          response.status === 401
+            ? copy.issueSignInPrompt
+            : payload.error ?? copy.issueSubmitError
+        );
+        return;
+      }
+
+      const reportedId = reportingLocation.id;
+      setLocations((current) => {
+        const nextLocations = current.map((loc) =>
+          loc.id === reportedId
+            ? {
+                ...loc,
+                openIssueCount: (loc.openIssueCount ?? 0) + 1,
+                availabilityStatus: "UNDER_REVIEW" as const,
+              }
+            : loc
+        );
+        try {
+          const updatedAt = new Date().toISOString();
+          window.localStorage.setItem(
+            SAFE_ZONE_CACHE_KEY,
+            JSON.stringify({ updatedAt, locations: nextLocations })
+          );
+        } catch {
+          // Ignore storage errors
+        }
+        return nextLocations;
+      });
+      setIssueFeedback(copy.issueSubmitSuccess);
+      closeIssueDialog();
+    } catch {
+      setIssueError(copy.issueSubmitError);
+    } finally {
+      setIssueSubmitting(false);
+    }
   };
 
   const submitSuggestion = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -234,26 +582,77 @@ export default function SafeZonePage() {
       </header>
 
       <section className="g-card space-y-4 p-5 sm:p-7">
-        <div>
-          <div className="flex items-center gap-2">
-            <BadgeCheck className="h-5 w-5 text-emerald-700" />
-            <h2 className="font-display text-xl font-semibold text-slate-900">{copy.directoryTitle}</h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <BadgeCheck className="h-5 w-5 text-emerald-700" />
+              <h2 className="font-display text-xl font-semibold text-slate-900">{copy.directoryTitle}</h2>
+            </div>
+            <p className="mt-1 text-sm leading-6 text-slate-600">{copy.directoryDesc}</p>
           </div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">{copy.directoryDesc}</p>
+          {cacheUpdatedAt && !usingOfflineCache && !directoryLoading && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-600">
+              <Clock className="h-3.5 w-3.5" />
+              {copy.lastUpdatedLabel}:{" "}
+              {new Date(cacheUpdatedAt).toLocaleString(locale === "id" ? "id-ID" : "en-US")}
+            </span>
+          )}
         </div>
+
+        {usingOfflineCache && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950"
+          >
+            <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
+            <div>
+              <p className="font-bold">{copy.offlineCacheTitle}</p>
+              <p className="mt-0.5">{copy.offlineCacheBody}</p>
+              {cacheUpdatedAt && (
+                <p className="mt-1 font-semibold">
+                  {copy.lastUpdatedLabel}:{" "}
+                  {new Date(cacheUpdatedAt).toLocaleString(locale === "id" ? "id-ID" : "en-US")}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {issueFeedback && (
+          <p
+            role="status"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm font-medium text-emerald-900"
+          >
+            {issueFeedback}
+          </p>
+        )}
+
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-semibold text-slate-800">
             {copy.categoryLabel}
-            <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value as typeof categoryFilter)} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm">
+            <select
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value as typeof categoryFilter)}
+              className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm"
+            >
               <option value="ALL">{copy.allCategories}</option>
-              {facilityCategories.map((category) => <option key={category.value} value={category.value}>{locale === "id" ? category.id : category.en}</option>)}
+              {facilityCategories.map((category) => (
+                <option key={category.value} value={category.value}>
+                  {locale === "id" ? category.id : category.en}
+                </option>
+              ))}
             </select>
           </label>
           <label className="text-sm font-semibold text-slate-800">
             {copy.filterArea}
-            <input value={areaFilter} onChange={(event) => setAreaFilter(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm" />
+            <input
+              value={areaFilter}
+              onChange={(event) => setAreaFilter(event.target.value)}
+              className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm"
+            />
           </label>
         </div>
+
         {directoryError ? (
           <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{directoryError}</p>
         ) : directoryLoading ? (
@@ -264,21 +663,107 @@ export default function SafeZonePage() {
           <div className="grid gap-3 md:grid-cols-2">
             {visibleLocations.map((location) => {
               const category = facilityCategories.find((item) => item.value === location.category);
+              const openIssues = location.openIssueCount ?? 0;
+              const underReview =
+                openIssues > 0 || location.availabilityStatus === "UNDER_REVIEW";
+              const safePhone = (location.phone ?? "").trim();
+              const safeHours = (location.operatingHours ?? "").trim();
+              const telHref = safePhone ? extractTelHref(safePhone) : null;
+              const safeSourceUrl = toSafeHttpUrl(location.sourceUrl);
               return (
-                <article key={location.id} className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">{category ? (locale === "id" ? category.id : category.en) : location.category}</p>
-                      <h3 className="mt-1 font-semibold text-slate-900">{location.name}</h3>
+                <article
+                  key={location.id}
+                  className={`flex flex-col justify-between rounded-xl border p-4 ${
+                    underReview
+                      ? "border-amber-300 bg-amber-50/40"
+                      : "border-emerald-200 bg-emerald-50/40"
+                  }`}
+                >
+                  <div>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">
+                          {category ? (locale === "id" ? category.id : category.en) : location.category}
+                        </p>
+                        <h3 className="mt-1 font-semibold text-slate-900">{location.name}</h3>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {location.lastVerifiedAt && (
+                          <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-emerald-800">
+                            {copy.verifiedOn} {new Date(location.lastVerifiedAt).toLocaleDateString(locale === "id" ? "id-ID" : "en-US")}
+                          </span>
+                        )}
+                        {underReview && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-950">
+                            <AlertTriangle className="h-3 w-3" />
+                            {copy.underReviewBadge}
+                            {openIssues > 0 ? ` (${openIssues})` : ""}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    {location.lastVerifiedAt && <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-emerald-800">{copy.verifiedOn} {new Date(location.lastVerifiedAt).toLocaleDateString(locale === "id" ? "id-ID" : "en-US")}</span>}
+
+                    <p className="mt-2 text-sm text-slate-700">{location.address}</p>
+
+                    <div className="mt-2 space-y-1 text-xs text-slate-700">
+                      <p>
+                        <span className="font-semibold">{copy.phone}:</span>{" "}
+                        {safePhone ? (
+                          telHref ? (
+                            <a
+                              href={telHref}
+                              className="inline-flex items-center gap-1 font-semibold text-teal-800 underline hover:text-teal-950"
+                            >
+                              <PhoneCall className="h-3 w-3" />
+                              {safePhone}
+                            </a>
+                          ) : (
+                            safePhone
+                          )
+                        ) : (
+                          <span className="text-slate-500">{copy.notAvailable}</span>
+                        )}
+                      </p>
+                      <p>
+                        <span className="font-semibold">{copy.hours}:</span>{" "}
+                        {safeHours ? (
+                          safeHours
+                        ) : (
+                          <span className="text-slate-500">{copy.notAvailable}</span>
+                        )}
+                      </p>
+                    </div>
                   </div>
-                  <p className="mt-2 text-sm text-slate-700">{location.address}</p>
-                  {location.phone && <p className="mt-1 text-xs text-slate-600">{copy.phone}: {location.phone}</p>}
-                  {location.operatingHours && <p className="mt-1 text-xs text-slate-600">{copy.hours}: {location.operatingHours}</p>}
-                  <a href={location.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-teal-800 underline">
-                    {copy.source}: {location.sourceName} <ExternalLink className="h-3 w-3" />
-                  </a>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-3">
+                    {safeSourceUrl ? (
+                      <a
+                        href={safeSourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-teal-800 underline hover:text-teal-950"
+                      >
+                        {copy.source}: {location.sourceName} <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : (
+                      <span className="inline-flex min-h-10 items-center text-xs font-semibold text-slate-600">
+                        {copy.source}: {location.sourceName}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openIssueDialog(location)}
+                      aria-label={
+                        locale === "id"
+                          ? `${copy.reportIssueBtn} untuk ${location.name}`
+                          : `${copy.reportIssueBtn} for ${location.name}`
+                      }
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-950 transition hover:bg-amber-50"
+                    >
+                      <Flag className="h-3.5 w-3.5" />
+                      {copy.reportIssueBtn}
+                    </button>
+                  </div>
                 </article>
               );
             })}
@@ -382,8 +867,191 @@ export default function SafeZonePage() {
 
       <aside className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-        <p>{copy.notRoute} <Link href="/support" className="font-bold underline">{copy.support}</Link></p>
+        <p>
+          {copy.notRoute}{" "}
+          <Link href="/support" className="font-bold underline">{copy.support}</Link>
+          {" • "}
+          <Link href="/safeguarding" className="font-bold underline">{copy.safeguarding}</Link>
+        </p>
       </aside>
+
+      <dialog
+        ref={issueDialogRef}
+        aria-labelledby="report-issue-title"
+        onClose={closeIssueDialog}
+        onCancel={(event) => {
+          event.preventDefault();
+          closeIssueDialog();
+        }}
+        onPointerDown={handleDialogPointerDown}
+        onPointerUp={handleDialogPointerUp}
+        {...({ closedby: "any" } as Record<string, string>)}
+        className="m-auto w-[min(94vw,34rem)] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl"
+      >
+        {reportingLocation && (
+          <div className="space-y-4 p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h1
+                  id="report-issue-title"
+                  className="font-display text-lg font-semibold text-slate-900"
+                >
+                  {copy.reportIssueDialogTitle}
+                </h1>
+                <p className="mt-1 text-xs font-semibold text-teal-800">
+                  {reportingLocation.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeIssueDialog}
+                aria-label={copy.issueCloseBtn}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-slate-600">
+              {copy.reportIssueDialogDesc}
+            </p>
+
+            {!user ? (
+              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                <p>{copy.issueSignInPrompt}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href="/login"
+                    autoFocus
+                    className="inline-flex min-h-11 items-center rounded-xl bg-teal-800 px-4 py-2 text-xs font-bold text-white hover:bg-teal-900"
+                  >
+                    {locale === "id" ? "Masuk ke akun" : "Sign in"}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={closeIssueDialog}
+                    className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    {copy.issueCloseBtn}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={submitIssueReport} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="safe-zone-issue-reason"
+                    className="block text-sm font-semibold text-slate-800"
+                  >
+                    {copy.issueReasonLabel}
+                  </label>
+                  <select
+                    id="safe-zone-issue-reason"
+                    name="reason"
+                    autoFocus
+                    value={issueForm.reason}
+                    onChange={(event) =>
+                      setIssueForm((prev) => ({
+                        ...prev,
+                        reason: event.target.value as SafeZoneIssueReason,
+                      }))
+                    }
+                    className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm"
+                  >
+                    {issueReasons.map((reason) => (
+                      <option key={reason.value} value={reason.value}>
+                        {locale === "id" ? reason.id : reason.en}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="safe-zone-issue-details"
+                    className="block text-sm font-semibold text-slate-800"
+                  >
+                    {copy.issueDetailsLabel}
+                  </label>
+                  <p
+                    id="safe-zone-issue-details-hint"
+                    className="mt-1 text-xs text-slate-500"
+                  >
+                    {copy.issueDetailsHint}
+                  </p>
+                  <textarea
+                    id="safe-zone-issue-details"
+                    name="details"
+                    required
+                    minLength={8}
+                    maxLength={600}
+                    rows={3}
+                    aria-describedby="safe-zone-issue-details-hint"
+                    value={issueForm.details}
+                    onChange={(event) => {
+                      setIssueError("");
+                      setIssueForm((prev) => ({
+                        ...prev,
+                        details: event.target.value,
+                      }));
+                    }}
+                    className="mt-1.5 min-h-24 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="safe-zone-issue-correction"
+                    className="block text-sm font-semibold text-slate-800"
+                  >
+                    {copy.issueCorrectionLabel}
+                  </label>
+                  <input
+                    id="safe-zone-issue-correction"
+                    name="suggestedCorrection"
+                    type="text"
+                    maxLength={300}
+                    value={issueForm.suggestedCorrection}
+                    onChange={(event) =>
+                      setIssueForm((prev) => ({
+                        ...prev,
+                        suggestedCorrection: event.target.value,
+                      }))
+                    }
+                    className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm"
+                  />
+                </div>
+
+                {issueError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-900"
+                  >
+                    {issueError}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={closeIssueDialog}
+                    className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    {copy.issueCloseBtn}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={issueSubmitting}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-800 px-5 py-2 text-xs font-bold text-white transition hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {issueSubmitting ? t.common.submitting : copy.issueSubmitBtn}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </dialog>
     </PageTransition>
   );
 }

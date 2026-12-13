@@ -45,6 +45,13 @@ export async function GET() {
       lastVerifiedAt: true,
       latitude: true,
       longitude: true,
+      _count: {
+        select: {
+          issueReports: {
+            where: { status: "OPEN" },
+          },
+        },
+      },
     },
     orderBy: [{ category: "asc" }, { name: "asc" }],
     take: 300,
@@ -56,10 +63,18 @@ export async function GET() {
       const ageDays = (now - location.lastVerifiedAt.getTime()) / 86_400_000;
       return ageDays <= 365;
     })
-    .map((location) => ({ ...location, status: "VERIFIED" as const }));
+    .map(({ _count, ...location }) => ({
+      ...location,
+      status: "VERIFIED" as const,
+      openIssueCount: _count.issueReports,
+      availabilityStatus:
+        _count.issueReports > 0
+          ? ("UNDER_REVIEW" as const)
+          : ("VERIFIED" as const),
+    }));
   return NextResponse.json(
     { locations: publicLocations },
-    { headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" } }
+    { headers: { "Cache-Control": "no-store" } }
   );
 }
 
