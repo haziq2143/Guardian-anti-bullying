@@ -36,9 +36,15 @@ export function DiscreetSafetyControls() {
       }
 
       // Shift+Esc hides immediately; otherwise require a rapid double-Esc
-      // outside form controls so closing dropdowns or inputs never blanks the UI.
+      // outside form controls and open native dialogs so closing dropdowns
+      // or modals never blanks the UI unexpectedly.
       if (event.shiftKey) {
         hideScreen();
+        return;
+      }
+
+      if (document.querySelector("dialog[open]")) {
+        lastEscTimeRef.current = 0;
         return;
       }
 

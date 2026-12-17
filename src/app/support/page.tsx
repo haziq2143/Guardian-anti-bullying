@@ -77,7 +77,12 @@ export default function SupportCenterPage() {
         <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-950">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           <p>
-            <strong>{t.support.scopeTitle}</strong> {t.support.scopeBody}
+            <strong>{t.support.scopeTitle}</strong> {t.support.scopeBody}{" "}
+            <Link href="/safeguarding" className="font-bold underline hover:text-amber-900">
+              {locale === "id"
+                ? "Baca Protokol Perlindungan & Batasan Sistem"
+                : "Read Safeguarding Protocol & System Limits"}
+            </Link>
           </p>
         </div>
 
