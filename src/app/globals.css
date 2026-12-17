@@ -483,6 +483,64 @@ main [id] {
   border-radius: 0.625rem;
 }
 
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(35, 63, 78, 0.48);
+  backdrop-filter: blur(2px);
+}
+
+.g-accordion summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+
+.g-accordion summary::-webkit-details-marker {
+  display: none;
+}
+
+.g-accordion summary::before {
+  content: "";
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  flex-shrink: 0;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  rotate: -45deg;
+  margin-inline-start: 0.125rem;
+}
+
+.g-accordion details[open] > summary::before {
+  rotate: 45deg;
+}
+
+.g-accordion details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.g-accordion details:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .g-accordion summary::before {
+    transition: rotate 0.2s ease;
+  }
+
+  .g-accordion details::details-content {
+    transition: block-size 0.25s ease-in-out, content-visibility 0.25s allow-discrete;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

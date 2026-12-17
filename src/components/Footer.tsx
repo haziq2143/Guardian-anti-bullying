@@ -7,7 +7,7 @@ import { usePreferences } from "./PreferencesProvider";
 
 export function Footer() {
   const pathname = usePathname();
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
 
   if (
     pathname === "/admin" ||
@@ -27,6 +27,10 @@ export function Footer() {
     { href: "/safe-zone", label: t.nav.safeZone },
     { href: "/recovery", label: t.nav.recovery },
     { href: "/community", label: t.nav.community },
+    {
+      href: "/safeguarding",
+      label: locale === "id" ? "Protokol Perlindungan" : "Safeguarding",
+    },
     { href: "/settings", label: t.nav.settings },
   ];
 

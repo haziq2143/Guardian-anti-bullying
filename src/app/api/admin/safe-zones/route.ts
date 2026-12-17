@@ -3,6 +3,12 @@ import { canVerifyResponders, getSessionUserFromRequest } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 
+const ISSUE_RANK: Record<string, number> = {
+  OPEN: 0,
+  RESOLVED: 1,
+  DISMISSED: 2,
+};
+
 export async function GET(req: Request) {
   const user = await getSessionUserFromRequest(req);
   if (!user) {
@@ -19,12 +25,41 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Administrator role required." }, { status: 403 });
   }
 
-  const locations = await prisma.safeZoneLocation.findMany({
+  const rawLocations = await prisma.safeZoneLocation.findMany({
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
     include: {
       submittedBy: { select: { id: true, name: true, email: true } },
       verifiedBy: { select: { id: true, name: true } },
+      issueReports: {
+        orderBy: [{ createdAt: "desc" }],
+        include: {
+          reportedBy: { select: { id: true, name: true, email: true } },
+          reviewedBy: { select: { id: true, name: true } },
+        },
+      },
     },
   });
+
+  const locations = rawLocations
+    .map((location) => {
+      const sortedIssues = [...location.issueReports].sort(
+        (a, b) => (ISSUE_RANK[a.status] ?? 9) - (ISSUE_RANK[b.status] ?? 9)
+      );
+      const openIssueCount = sortedIssues.filter(
+        (issue) => issue.status === "OPEN"
+      ).length;
+      return {
+        ...location,
+        issueReports: sortedIssues,
+        openIssueCount,
+      };
+    })
+    .sort((a, b) => {
+      if (b.openIssueCount !== a.openIssueCount) {
+        return b.openIssueCount - a.openIssueCount;
+      }
+      return 0;
+    });
+
   return NextResponse.json({ locations });
 }
