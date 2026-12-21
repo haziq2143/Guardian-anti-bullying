@@ -8,6 +8,25 @@ GUARDIAN is a full-stack community safety, bullying prevention, confidential/ano
 
 Every account is an **Anggota GUARDIAN (GUARDIAN Member)**. Being a responder, prevention volunteer, or education expert is an optional, administrator-verified capability layered on top of membership — never a separate registration path. Members can always send their own SOS and submit reports, including while they are verified responders.
 
+### Daftar Isi
+
+- [Delapan Modul Perlindungan Terintegrasi](#eight-integrated-protection-modules)
+- [Model Keanggotaan & Kapabilitas Responder](#unified-membership--responder-capability-model)
+- [Setup Lokal & Instalasi](#local-setup--installation)
+- [Alur Kerja Tim](#team-workflow)
+- [Akun Demo Lomba](#seeded-competition-demo-accounts)
+- [Alur Demo Lomba](#competition-demo-flow-synthetic-data-scenario)
+
+### Dokumentasi
+
+| Dokumen | Isi |
+| --- | --- |
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | Stack, model data, matriks otorisasi, state machine SOS, dan batas keamanan |
+| [PRD.md](./PRD.md) | Kebutuhan produk, persona, dan lingkup rilis |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | Alur branch, Pull Request, dan review tim |
+| [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | Panduan deploy VPS (SQLite + Caddy) atau serverless (Postgres + S3) |
+| [docs/QA_FAILURE_SCENARIOS.md](./docs/QA_FAILURE_SCENARIOS.md) | Skenario kegagalan yang diuji untuk Safe Zone dan safeguarding |
+
 ---
 
 ## Eight Integrated Protection Modules
@@ -65,7 +84,7 @@ Every account is an **Anggota GUARDIAN (GUARDIAN Member)**. Being a responder, p
 ## Local Setup & Installation
 
 ### Prerequisites
-- Node.js 20.9+ (verified on Node.js v24.22.0) and npm
+- Node.js 20.9+ (declared in `package.json` `engines`; CI runs on Node.js 22) and npm
 
 ### 1. Configure Environment
 Copy `.env.example` to `.env`:
@@ -80,6 +99,7 @@ Default `.env` variables:
 - `RESPONDER_SEARCH_RADIUS_KM="10"` (platform-wide geo discovery radius; the effective radius is `min(platform radius, responder.radiusKm)` and the platform value is capped at `50 km`)
 - `TRUST_PROXY_HEADERS="false"` (set to `true` only behind a trusted reverse proxy; otherwise `X-Forwarded-For`/`X-Real-IP` are ignored for rate limiting)
 - `ENABLE_HSTS="false"` (set to `true` on HTTPS deployments to emit `Strict-Transport-Security`)
+- `EVIDENCE_STORAGE="local"` (set to `"s3"` for S3-compatible object storage; requires the `S3_*` variables below)
 
 > **Evidence storage:** uploads are written to `storage/evidence/` by default. For serverless/PaaS deployments set `EVIDENCE_STORAGE="s3"` and provide `S3_BUCKET`, `S3_REGION`, optional `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`. This works with AWS S3, Cloudflare R2, MinIO, or any S3-compatible store. The bucket can stay private: downloads are proxied through the authenticated evidence API, so no public URLs are exposed.
 
@@ -119,6 +139,15 @@ npm run db:cleanup  # optional: prune expired sessions & stale rate-limit bucket
 - Minta minimal satu review rekan tim dan tunggu CI lulus sebelum merge.
 - Gunakan [panduan kontribusi](./CONTRIBUTING.md), [template bug](./.github/ISSUE_TEMPLATE/bug_report.yml), [template fitur](./.github/ISSUE_TEMPLATE/feature_request.yml), dan [template Pull Request](./.github/pull_request_template.md).
 - Maintainer dapat membuat GitHub Project dengan kolom `Backlog`, `Ready`, `In Progress`, `Review`, dan `Done`. Aturan perlindungan branch diatur di GitHub repository settings.
+- Jika satu pekerjaan dikerjakan bersama, cantumkan kontributor lain sebagai co-author di pesan commit:
+
+  ```text
+  feat: ringkasan perubahan
+
+  Co-authored-by: Nama <email@github.com>
+  ```
+
+  GitHub menampilkan co-author pada commit dan Pull Request, asalkan email tersebut terdaftar di akun GitHub kontributor.
 
 > **Deployment:** see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for a VPS + SQLite + Caddy walkthrough, the serverless/Postgres + S3 option, backups, and a post-deploy checklist.
 
