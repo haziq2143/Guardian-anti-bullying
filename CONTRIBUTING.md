@@ -45,6 +45,27 @@ Jalankan `npm run test:e2e` jika perubahan memengaruhi alur antarmuka yang diuji
 
 Buka Pull Request dari branch pekerjaan ke `main`. Isi template PR, tautkan Issue dengan `Closes #<nomor>`, dan sertakan screenshot untuk perubahan UI.
 
+### Mengerjakan bersama rekan tim
+
+Jika satu pekerjaan dikerjakan berdua atau lebih, cantumkan rekan sebagai co-author pada pesan commit. Tulis setelah satu baris kosong:
+
+```text
+feat: ringkasan perubahan
+
+Co-authored-by: Nama <email@github.com>
+```
+
+Contoh untuk dua kontributor:
+
+```text
+feat: ringkasan perubahan
+
+Co-authored-by: Nama Pertama <email.pertama@github.com>
+Co-authored-by: Nama Kedua <email.kedua@github.com>
+```
+
+Email pada baris `Co-authored-by` harus terdaftar di akun GitHub kontributor agar namanya tertaut ke profil. Pull Request yang berisi commit co-author dan berhasil di-merge akan tercatat sebagai kolaborasi di profil GitHub masing-masing.
+
 ## Review dan merge
 
 - Minta setidaknya satu anggota tim meninjau perubahan sebelum merge.
